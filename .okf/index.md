@@ -1,0 +1,15 @@
+---
+okf_version: "0.2"
+title: OriginTheater 项目知识库
+description: OriginTheater AI 叙事导演系统的产品目标、架构决策、历史语义与开放问题。
+status: stable
+---
+
+# OriginTheater 知识库
+
+OriginTheater 是面向个人、本地优先的 AI 叙事导演系统。沉浸模式偏向 AI 导演型角色扮演，创作模式仍是 AI 导演型角色扮演但用户掌控度更高。两种模式共享一个世界、提示词预设与统一叙事历史。
+
+
+## Conventions
+
+- [Conventions](/conventions/index.md) - 世界结构与提交维护约定
