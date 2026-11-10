@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# 运行数据，不入版本控制
+/data/
+
+# 生成的 OpenAPI 中间产物
+/web/openapi.json
+
+# 环境与密钥
+.env
+
+# Kilo
+.kilo/
+kilo.json
+
+# Archify 图表产物
+.archify/
+
+# OS
+Thumbs.db
+.DS_Store

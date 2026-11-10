@@ -1,0 +1,15 @@
+# POSIX 脚本保持 LF，避免 Windows 检出（core.autocrlf=true）后无法用 sh 执行。
+*.sh text eol=lf
+# 源码、配置、样式与文档统一保持 LF，避免 Windows 检出导致 CRLF/LF 全文件翻转。
+*.py text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.svg text eol=lf
+*.html text eol=lf
+*.toml text eol=lf
+# Windows 脚本保持 CRLF，cmd 与 PowerShell 5.1 对 LF 批处理的解析不稳定。
+*.bat text eol=crlf
+*.ps1 text eol=crlf
