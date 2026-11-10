@@ -135,7 +135,9 @@ def test_story_lists_only_effective_rounds(client: TestClient, layout: DataLayou
         phase="model",
         error={"cause": "timeout", "message": "no"},
     )
-    effects.stage_records(world_path(layout, world), line="main", round_no=3, records=(user, failed))
+    effects.stage_records(
+        world_path(layout, world), line="main", round_no=3, records=(user, failed)
+    )
 
     payload = client.get(f"/api/worlds/{world['id']}/story").json()
 

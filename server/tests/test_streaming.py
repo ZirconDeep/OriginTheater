@@ -1,15 +1,24 @@
-"""The streaming model client: SSE parsing, fallbacks, retries and call assembly."""
+"""The streaming model client, the world revision, live run state and the caches."""
 
 from __future__ import annotations
 
+import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
-from server.llm.client import ModelClient, ModelError
+from server.app import create_app
+from server.engine.runs import RunHandle
+from server.llm.client import ModelClient, ModelError, ModelReply, StreamDelta
 from server.llm.profile import ModelProfile
 from server.llm.tools import TOOL_DEFS
+from server.runtime.dirs import DataLayout
+from server.world import effects, revision, rounds, views
+from server.world import events as ev
+from server.world import log_state as ls
 
 
 def profile(**overrides) -> ModelProfile:
@@ -256,3 +265,178 @@ async def test_stream_retries_empty_stream_once():
     deltas = await collect(client)
     assert calls == 2
     assert deltas[-1].reply is not None and deltas[-1].reply.text == "ok"
+
+
+def test_revision_is_an_epoch_and_a_per_world_counter(tmp_path: Path):
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+
+    epoch, count = revision.current(first).split(":")
+    assert count == "0"
+    assert int(epoch, 16) >= 0
+    assert revision.current(second).split(":")[0] == epoch
+    assert revision.current(second).split(":")[1] == "0"
+
+    revision.bump(first)
+    assert revision.current(first) == f"{epoch}:1"
+    assert revision.current(second).split(":")[1] == "0"
+    revision.bump(first)
+    assert revision.current(first) == f"{epoch}:2"
+
+
+def test_the_sse_channel_is_gone(tmp_path: Path):
+    layout = DataLayout(root=tmp_path / "data")
+    layout.ensure()
+    app = create_app(layout=layout, web_dist=tmp_path / "missing", mount_web=False)
+    assert not hasattr(app.state, "run_events")
+    with TestClient(app) as client:
+        response = client.get("/api/worlds/nope/runs/stream")
+    assert response.status_code == 404
+
+
+def test_the_run_endpoint_carries_the_revision_and_live_state(tmp_path: Path):
+    from support import make_app, open_world, run_state, world_dir
+
+    layout = DataLayout(root=tmp_path / "data")
+    layout.ensure()
+    with TestClient(make_app(layout, tmp_path)) as client:
+        world = open_world(client, layout)
+        world_id = world["id"]
+        path = world_dir(layout, world)
+        empty = run_state(client, world_id)
+        assert empty["rev"] == revision.current(path)
+        assert empty["live"] is None
+
+        handle = RunHandle("i" * 32, "story")
+        handle.step = 3
+        handle.text = "半截"
+        handle.reasoning = "想一想"
+        handle.preparing = True
+        handle.start_tool(call_id="c1", step=3, name="read", path="index.md", summary="先读一读")
+        handle.complete_tool(call_id="c1", step=3, ok=True, summary="read index.md")
+        runner = client.app.state.generation
+        runner.runs.begin(world_id)
+        runner.runs.register(world_id, handle)
+        try:
+            live = run_state(client, world_id)
+        finally:
+            runner.runs.end(world_id)
+
+    assert live["busy"] is True
+    assert live["rev"] == empty["rev"]
+    assert live["live"] == {
+        "interaction_id": "i" * 32,
+        "step": 3,
+        "text": "半截",
+        "reasoning": "想一想",
+        "preparing": True,
+        "tools": [
+            {
+                "call_id": "c1",
+                "step": 3,
+                "name": "read",
+                "path": "index.md",
+                "summary": "read index.md",
+                "ok": True,
+                "done": True,
+            }
+        ],
+    }
+
+
+class GatedReplyStream:
+    """A streaming fake that pauses after its first deltas until released."""
+
+    def __init__(self, reply: ModelReply, *, text: str = "正在写", preparing: bool = False) -> None:
+        self.reply = reply
+        self.text = text
+        self.preparing = preparing
+        self.yielded = asyncio.Event()
+        self.release = asyncio.Event()
+        self.calls = 0
+
+    async def complete(self, messages: list[dict], *, tools: list[dict] | None = None):
+        raise AssertionError("a streaming client must use stream()")
+
+    async def stream(self, messages: list[dict], *, tools: list[dict] | None = None):
+        self.calls += 1
+        if self.calls > 1:
+            yield StreamDelta(kind="done", reply=ModelReply.from_text("完成。"))
+            return
+        yield StreamDelta(kind="text", text=self.text)
+        if self.preparing:
+            yield StreamDelta(kind="tool", tool_index=0, tool_name="write")
+        self.yielded.set()
+        await self.release.wait()
+        yield StreamDelta(kind="done", reply=self.reply)
+
+
+def test_status_snapshot_hits_the_cache_and_misses_after_a_stage(tmp_path: Path):
+    import test_engine_loop as loop
+
+    world = loop.make_world(tmp_path)
+    before = ls.status_snapshot(world)
+    assert before.open is None
+    # Unchanged logs return the same shared snapshot, not a second scan.
+    assert ls.status_snapshot(world) is before
+
+    interaction = "1" * 32
+    user = ev.user_event(
+        interaction_no=1,
+        interaction_id=interaction,
+        event_id="u" * 32,
+        round_no=1,
+        mode="creative",
+        channel=ev.CHANNEL_STORY,
+        kind=ev.KIND_CONTINUE,
+        text=None,
+    )
+    effects.stage_records(world, line="main", round_no=1, records=(user,))
+
+    after = ls.status_snapshot(world)
+    assert after is not before
+    assert after.open is not None
+    assert after.open.interaction_id == interaction
+    assert ls.status_snapshot(world) is after
+
+
+def test_read_rounds_events_returns_the_same_order_through_the_parse_cache(tmp_path: Path):
+    import test_engine_loop as loop
+
+    world = loop.make_world(tmp_path)
+
+    def user(interaction: str, event_id: str, number: int, no: int) -> dict:
+        return ev.user_event(
+            interaction_no=no,
+            interaction_id=interaction * 32,
+            event_id=event_id * 32,
+            round_no=number,
+            mode="creative",
+            channel=ev.CHANNEL_STORY,
+            kind=ev.KIND_CONTINUE,
+            text=None,
+        )
+
+    effects.stage_records(
+        world,
+        line="main",
+        round_no=1,
+        records=(user("a", "u", 1, 1), user("c", "v", 1, 2)),
+    )
+    effects.stage_records(world, line="main", round_no=2, records=(user("b", "w", 2, 1),))
+    log = world / rounds.round_relative_path(1, "director.jsonl")
+    log.write_bytes(log.read_bytes() + b'{"schema_version": 2, "event": "user"}\n' + b"not json\n")
+    ev.invalidate_round_cache(world, 1)
+
+    expected: list[tuple[int, int, dict]] = []
+    for number in (1, 2):
+        for index, event in enumerate(ev.read_events(world, number)):
+            if ev.event_type(event) is None or not ev.validate_event(event):
+                continue
+            expected.append((number, index, event))
+
+    # The first read warms the per-round parse cache; the second must agree.
+    assert views.read_rounds_events(world, [2, 1]) == expected
+    assert views.read_rounds_events(world, [2, 1]) == expected

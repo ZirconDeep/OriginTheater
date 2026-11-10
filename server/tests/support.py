@@ -93,7 +93,9 @@ class ScriptedClient:
         self.calls: list[list[dict]] = []
         self.tool_payloads: list[list[dict] | None] = []
 
-    async def chat(self, messages: list[dict], *, tools: list[dict] | None = None) -> ModelReply:
+    async def complete(
+        self, messages: list[dict], *, tools: list[dict] | None = None
+    ) -> ModelReply:
         self.calls.append([dict(message) for message in messages])
         self.tool_payloads.append(tools)
         return as_reply(self._responder(messages))
