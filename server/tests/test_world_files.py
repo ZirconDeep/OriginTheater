@@ -1,0 +1,1047 @@
+"""Tests for file-operation validation and application."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from server.world import files
+from server.world.files import FileEdit, FileWrite
+
+
+def concept(
+    *,
+    concept_type: str,
+    title: str = "标题",
+    description: str = "说明",
+    body: str = "正文",
+):
+    return f"---\ntype: {concept_type}\ntitle: {title}\ndescription: {description}\n---\n\n{body}\n"
+
+
+NARRATIVE = "plot/round-03/narrative.md"
+
+
+@dataclass(frozen=True)
+class Applied:
+    """What one operation set produced, for the assertions in this module."""
+
+    files: tuple[files.FileOp, ...]
+    warnings: tuple[str, ...]
+    narrative_missing: bool
+
+
+def apply(ops, *, existing: dict[str, str] | None = None, narrative_path: str = NARRATIVE):
+    store = dict(existing or {})
+    effects: files.Effects = {}
+    warnings: list[str] = []
+    for op in ops:
+        _label, dropped = files.apply_one(
+            effects, op, narrative_path=narrative_path, read_file=lambda path: store.get(path)
+        )
+        warnings.extend(dropped)
+    applied = files.to_file_ops(effects)
+    narrative = effects.get(narrative_path, ("", None))[1]
+    return Applied(
+        files=applied,
+        warnings=tuple(warnings),
+        narrative_missing=narrative is None or not narrative.strip(),
+    )
+
+
+def test_write_creates_the_narrative_without_warning():
+    result = apply([FileWrite(NARRATIVE, "正文\n")])
+
+    assert result.narrative_missing is False
+    assert result.warnings == ()
+    assert result.files == (files.FileOp(NARRATIVE, "create", "正文\n"),)
+
+
+def test_write_updates_an_existing_narrative():
+    result = apply([FileWrite(NARRATIVE, "新正文")], existing={NARRATIVE: "旧正文"})
+
+    assert result.files == (files.FileOp(NARRATIVE, "update", "新正文"),)
+
+
+@pytest.mark.parametrize("content", ["", " \n\t"])
+def test_blank_narrative_writes_are_dropped(content: str):
+    result = apply([FileWrite(NARRATIVE, content)])
+
+    assert result.files == ()
+    assert any("narrative must not be empty" in warning for warning in result.warnings)
+
+
+def test_blank_narrative_edits_are_dropped():
+    result = apply([FileEdit(NARRATIVE, "旧正文", "")], existing={NARRATIVE: "旧正文"})
+
+    assert result.files == ()
+    assert any("narrative must not be empty" in warning for warning in result.warnings)
+
+
+def test_validate_ops_rejects_a_blank_narrative():
+    reason = files.validate_ops(
+        [files.FileOp(NARRATIVE, "create", "   ")], narrative_path=NARRATIVE
+    )
+
+    assert reason is not None and "narrative must not be empty" in reason
+
+
+def test_edit_replaces_a_unique_snippet():
+    result = apply(
+        [FileEdit(NARRATIVE, "旧", "新")],
+        existing={NARRATIVE: "旧正文"},
+    )
+
+    assert result.files == (files.FileOp(NARRATIVE, "edit", "新正文"),)
+    assert result.warnings == ()
+
+
+@pytest.mark.parametrize("existing_content", ["没有匹配", "重复 重复"])
+def test_edit_without_a_unique_match_is_dropped(existing_content: str):
+    result = apply([FileEdit(NARRATIVE, "重复", "x")], existing={NARRATIVE: existing_content})
+
+    assert result.files == ()
+    assert any("snippet occurs" in warning for warning in result.warnings)
+
+
+def test_edit_of_a_missing_file_is_dropped():
+    result = apply([FileEdit(NARRATIVE, "a", "b")], existing={NARRATIVE: None})
+
+    assert result.files == ()
+    assert any("does not exist" in warning for warning in result.warnings)
+
+
+def test_missing_narrative_is_reported():
+    result = apply([FileWrite("characters/k.md", concept(concept_type="Character"))])
+
+    assert result.narrative_missing is True
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "world.json",
+        "plot/round-03/other.md",
+        "lore/events/x.txt",
+        "../escape.md",
+        "/abs.md",
+        "notes.txt",
+        ".git/hooks/pre-commit.md",
+        ".hidden/x.md",
+    ],
+)
+def test_paths_outside_the_allowlist_are_dropped(path: str):
+    result = apply([FileWrite(path, "x"), FileWrite(NARRATIVE, "正文")])
+
+    assert all(file.path != path for file in result.files)
+    assert any(path in warning for warning in result.warnings)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("PLOT/round-03/other.md", "only the round narrative"),
+        ("PLOT/round-03/narrative.md", "reserved path must use exact casing"),
+        ("Index.md", "reserved path must use exact casing"),
+        ("characters/Index.md", "reserved path must use exact casing"),
+        ("WORLD.JSON", "program-managed"),
+    ],
+)
+def test_windows_case_variants_cannot_bypass_reserved_writes(path: str, reason: str):
+    assert files.validate_path(path, narrative_path=NARRATIVE) is not None
+    assert reason in files.validate_path(path, narrative_path=NARRATIVE)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+def test_windows_case_variants_cannot_bypass_reserved_deletes():
+    assert files.validate_delete_path("Index.md") is not None
+    assert files.validate_delete_path("characters/Index.md") is not None
+    assert files.validate_delete_path("PLOT/round-03/narrative.md") is not None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+def test_scan_skips_windows_case_variants_of_reserved_paths(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "PLOT" / "round-01").mkdir(parents=True)
+    (world / "Index.md").write_text(concept(concept_type="Lore"), encoding="utf-8")
+    (world / "PLOT" / "round-01" / "narrative.md").write_text(
+        concept(concept_type="Lore"), encoding="utf-8"
+    )
+
+    assert files.scan_concepts(world) == ()
+    assert files.scan_tree(world) == ()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+def test_windows_case_aliases_are_not_two_net_effects():
+    result = apply(
+        [
+            FileWrite("lore/X.md", concept(concept_type="Lore", body="一")),
+            FileWrite("lore/x.md", concept(concept_type="Lore", body="二")),
+        ]
+    )
+
+    assert len(result.files) == 1
+    assert any("differs only by case" in warning for warning in result.warnings)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+def test_validate_ops_rejects_windows_case_aliases():
+    reason = files.validate_ops(
+        [
+            files.FileOp("lore/X.md", "create", concept(concept_type="Lore")),
+            files.FileOp("lore/x.md", "create", concept(concept_type="Lore")),
+        ],
+        narrative_path=NARRATIVE,
+    )
+
+    assert reason is not None and "differs only by case" in reason
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path semantics")
+def test_windows_distinct_unicode_names_are_not_case_aliases():
+    result = apply(
+        [
+            FileWrite("straße.md", concept(concept_type="Lore", body="一")),
+            FileWrite("strasse.md", concept(concept_type="Lore", body="二")),
+        ]
+    )
+
+    assert len(result.files) == 2
+    assert not any("differs only by case" in warning for warning in result.warnings)
+
+
+def test_nested_concept_paths_are_allowed():
+    result = apply(
+        [
+            FileWrite("characters/hero/identity.md", concept(concept_type="Character")),
+            FileWrite("lore/regions/port.md", concept(concept_type="Lore")),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+
+    assert {file.path for file in result.files} == {
+        "characters/hero/identity.md",
+        "lore/regions/port.md",
+        NARRATIVE,
+    }
+    assert result.warnings == ()
+
+
+def test_index_and_nested_lore_paths_are_allowed():
+    result = apply(
+        [
+            FileWrite("index.md", "导航"),
+            FileWrite("characters/index.md", "# 角色导航\n"),
+            FileWrite("lore/regions/index.md", "# 地区导航\n"),
+            FileWrite("lore/events/battle.md", concept(concept_type="Event")),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+
+    assert {file.path for file in result.files} == {
+        "index.md",
+        "characters/index.md",
+        "lore/regions/index.md",
+        "lore/events/battle.md",
+        NARRATIVE,
+    }
+    assert result.warnings == ()
+
+
+def test_subdirectory_index_can_be_deleted_but_root_index_cannot():
+    existing = {
+        "index.md": "# 根导航\n",
+        "characters/index.md": "# 角色导航\n",
+    }
+    result = apply(
+        [
+            files.FileDelete("index.md"),
+            files.FileDelete("characters/index.md"),
+        ],
+        existing=existing,
+    )
+
+    assert [(file.path, file.op) for file in result.files] == [("characters/index.md", "delete")]
+    assert any("index.md" in warning for warning in result.warnings)
+
+
+def test_scan_separates_subdirectory_index_from_concepts(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / "lore").mkdir(parents=True)
+    (world / "index.md").write_text("# 根导航\n", encoding="utf-8")
+    (world / "characters" / "index.md").write_text("# 角色目录\n", encoding="utf-8")
+    (world / "lore" / "index.md").write_text(
+        "---\ntitle: 设定导航\ndescription: 世界设定总览\n---\n\n# 设定\n",
+        encoding="utf-8",
+    )
+    (world / "characters" / "hero.md").write_text(
+        concept(concept_type="Character"), encoding="utf-8"
+    )
+
+    concepts = files.scan_concepts(world)
+    tree = files.scan_tree(world)
+
+    assert [item.path for item in concepts] == ["characters/hero.md"]
+    by_path = {item.path: item for item in tree}
+    assert "index.md" not in by_path
+    assert (by_path["characters/index.md"].type, by_path["characters/index.md"].invalid) == (
+        "Index",
+        False,
+    )
+    assert by_path["characters/index.md"].title is None
+    assert by_path["characters/index.md"].entity is None
+    assert by_path["lore/index.md"].type == "Index"
+    assert by_path["lore/index.md"].title == "设定导航"
+    assert by_path["lore/index.md"].description == "世界设定总览"
+    assert by_path["lore/index.md"].entity is None
+    assert by_path["lore/index.md"].invalid is False
+
+
+def test_plot_index_is_rejected_for_write_and_delete():
+    assert files.validate_path("plot/index.md", narrative_path=NARRATIVE) is not None
+    assert files.validate_delete_path("plot/index.md") is not None
+    assert files.validate_path("plot/round-03/index.md", narrative_path=NARRATIVE) is not None
+    assert files.validate_delete_path("plot/round-03/index.md") is not None
+
+
+def test_subdirectory_index_ignores_character_and_broken_frontmatter(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / "lore").mkdir(parents=True)
+    (world / "characters" / "index.md").write_text(
+        "---\ntype: Character\ntitle: 伪装角色\nentity: hero\ndescription: x\n---\n",
+        encoding="utf-8",
+    )
+    (world / "lore" / "index.md").write_text(
+        "---\ntitle: [broken\n---\n",
+        encoding="utf-8",
+    )
+
+    assert files.scan_concepts(world) == ()
+    by_path = {item.path: item for item in files.scan_tree(world)}
+    assert (by_path["characters/index.md"].type, by_path["characters/index.md"].entity) == (
+        "Index",
+        None,
+    )
+    assert by_path["characters/index.md"].invalid is False
+    assert (
+        by_path["lore/index.md"].type,
+        by_path["lore/index.md"].title,
+        by_path["lore/index.md"].description,
+        by_path["lore/index.md"].invalid,
+    ) == ("Index", None, None, False)
+    assert (
+        files.validate_ops(
+            [files.FileOp("characters/index.md", "create", "# 无 frontmatter\n")],
+            narrative_path=NARRATIVE,
+        )
+        is None
+    )
+
+
+def test_invalid_concept_frontmatter_is_dropped():
+    result = apply(
+        [
+            FileWrite("characters/broken.md", "---\ntype: Character\n---\n\n缺字段"),
+            FileWrite("characters/missing.md", "---\ntype: Character\ntitle: 有\n---\n\n缺说明"),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+
+    assert [file.path for file in result.files] == [NARRATIVE]
+    assert len(result.warnings) == 2
+
+
+def test_unknown_concept_types_are_accepted():
+    content = concept(concept_type="Faction", title="商会")
+    result = apply([FileWrite("lore/faction.md", content), FileWrite(NARRATIVE, "正文")])
+
+    assert any(file.path == "lore/faction.md" for file in result.files)
+    assert result.warnings == ()
+
+
+def test_valid_concept_is_kept():
+    content = concept(concept_type="Character", title="康", description="守门人")
+    result = apply([FileWrite("characters/k.md", content), FileWrite(NARRATIVE, "正文")])
+
+    assert files.FileOp("characters/k.md", "create", content) in result.files
+
+
+def test_duplicate_paths_apply_in_order_with_a_warning():
+    result = apply(
+        [
+            FileWrite("characters/k.md", concept(concept_type="Character", body="一")),
+            FileWrite("characters/k.md", concept(concept_type="Character", body="二")),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+
+    kept = next(file for file in result.files if file.path == "characters/k.md")
+    assert "二" in kept.content
+    assert any("duplicate path" in warning for warning in result.warnings)
+
+
+def test_delete_removes_an_existing_concept():
+    result = apply(
+        [files.FileDelete("characters/k.md"), FileWrite(NARRATIVE, "正文")],
+        existing={"characters/k.md": concept(concept_type="Character")},
+    )
+
+    assert files.FileOp("characters/k.md", "delete", "") in result.files
+    assert result.warnings == ()
+
+
+def test_delete_of_a_missing_concept_is_dropped():
+    result = apply([files.FileDelete("characters/k.md"), FileWrite(NARRATIVE, "正文")])
+
+    assert all(file.path != "characters/k.md" for file in result.files)
+    assert any("does not exist" in warning for warning in result.warnings)
+
+
+def test_delete_of_an_unknown_type_concept_is_allowed():
+    content = concept(concept_type="Faction")
+    result = apply(
+        [files.FileDelete("lore/faction.md"), FileWrite(NARRATIVE, "正文")],
+        existing={"lore/faction.md": content},
+    )
+
+    assert files.FileOp("lore/faction.md", "delete", "") in result.files
+    assert result.warnings == ()
+
+
+def test_delete_of_a_non_concept_file_is_dropped():
+    result = apply(
+        [files.FileDelete("lore/notes.md"), FileWrite(NARRATIVE, "正文")],
+        existing={"lore/notes.md": "普通笔记"},
+    )
+
+    assert all(file.path != "lore/notes.md" for file in result.files)
+    assert any("not a concept" in warning for warning in result.warnings)
+
+
+def test_delete_of_an_invalid_frontmatter_file_is_dropped():
+    result = apply(
+        [files.FileDelete("lore/broken.md"), FileWrite(NARRATIVE, "正文")],
+        existing={"lore/broken.md": "---\ntype: Lore\n---\n\n缺少标题和描述\n"},
+    )
+
+    assert all(file.path != "lore/broken.md" for file in result.files)
+    assert any("not a concept" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        NARRATIVE,
+        "index.md",
+        "world.json",
+        "../escape.md",
+        "/abs.md",
+        "notes.txt",
+        ".git/hooks/pre-commit.md",
+        ".hidden/x.md",
+    ],
+)
+def test_delete_outside_the_concept_allowlist_is_dropped(path: str):
+    result = apply([files.FileDelete(path)], existing={path: "内容"})
+
+    assert all(file.path != path for file in result.files)
+    assert any("dropped delete" in warning for warning in result.warnings)
+
+
+def test_net_effect_of_write_and_delete_follows_operation_order():
+    written_then_deleted = apply(
+        [
+            FileWrite("characters/k.md", concept(concept_type="Character")),
+            files.FileDelete("characters/k.md"),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+    deleted_then_written = apply(
+        [
+            files.FileDelete("characters/k.md"),
+            FileWrite("characters/k.md", concept(concept_type="Character")),
+            FileWrite(NARRATIVE, "正文"),
+        ],
+        existing={"characters/k.md": concept(concept_type="Character")},
+    )
+
+    assert files.FileOp("characters/k.md", "delete", "") in written_then_deleted.files
+    assert files.FileOp("characters/k.md", "create", concept(concept_type="Character")) in (
+        deleted_then_written.files
+    )
+
+
+def test_validate_path_rejects_a_bad_narrative_path():
+    with pytest.raises(ValueError):
+        files.validate_path("index.md", narrative_path="plot/nope.md")
+
+
+def test_concept_identity_comes_from_parsing_not_path():
+    entry = files.concept_from_content("characters/odd.md", concept(concept_type="Lore"))
+
+    assert entry is not None
+    assert entry.type == "Lore"
+    assert entry.entity == "characters/odd.md"
+
+
+def test_entity_field_groups_files():
+    content = concept(concept_type="Character").replace("---\n", "---\nentity: hero\n", 1)
+    entry = files.concept_from_content("characters/hero/identity.md", content)
+
+    assert entry is not None
+    assert entry.entity == "hero"
+
+
+def test_scan_concepts_reads_the_world_recursively(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters" / "hero").mkdir(parents=True)
+    (world / "lore" / "events").mkdir(parents=True)
+    (world / "characters" / "hero" / "identity.md").write_text(
+        concept(concept_type="Character", title="康"), encoding="utf-8"
+    )
+    (world / "lore" / "events" / "b.md").write_text(concept(concept_type="Event"), encoding="utf-8")
+    (world / "lore" / "bad.md").write_text("---\n[unclosed\n---\n\nbody\n", encoding="utf-8")
+    (world / "notes.md").write_text("普通文档，无 frontmatter", encoding="utf-8")
+
+    scanned = files.scan_concepts(world)
+
+    assert [entry.path for entry in scanned] == [
+        "characters/hero/identity.md",
+        "lore/events/b.md",
+    ]
+    assert scanned[0].type == "Character"
+    assert scanned[0].title == "康"
+
+
+def test_scan_skips_hidden_files_and_directories(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / ".hidden").mkdir()
+    (world / "characters" / ".secret.md").write_text(
+        concept(concept_type="Character"), encoding="utf-8"
+    )
+    (world / ".hidden" / "x.md").write_text(concept(concept_type="Lore"), encoding="utf-8")
+
+    assert files.scan_concepts(world) == ()
+    assert files.scan_tree(world) == ()
+
+
+def test_entities_group_files_across_directories(tmp_path: Path):
+    world = tmp_path / "world"
+    for relative, concept_type in (
+        ("characters/hero/identity.md", "Character"),
+        ("lore/hero-notes.md", "Lore"),
+    ):
+        target = world / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            concept(concept_type=concept_type).replace("---\n", "---\nentity: hero\n", 1),
+            encoding="utf-8",
+        )
+
+    scanned = files.scan_concepts(world)
+
+    assert [entry.entity for entry in scanned] == ["hero", "hero"]
+
+
+def test_scan_tree_marks_unparsable_frontmatter(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "lore").mkdir(parents=True)
+    (world / "lore" / "bad.md").write_text("---\n[unclosed\n---\n\nbody\n", encoding="utf-8")
+
+    tree = files.scan_tree(world)
+
+    assert [(entry.path, entry.invalid) for entry in tree] == [("lore/bad.md", True)]
+
+
+def test_scan_skips_index_and_reserved_paths(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "plot" / "round-01").mkdir(parents=True)
+    (world / "index.md").write_text(concept(concept_type="Lore"), encoding="utf-8")
+    (world / "plot" / "round-01" / "narrative.md").write_text(
+        concept(concept_type="Lore"), encoding="utf-8"
+    )
+
+    assert files.scan_concepts(world) == ()
+    assert files.scan_tree(world) == ()
+
+
+def test_scan_concepts_skips_symlinked_files(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    secret = tmp_path / "secret.md"
+    secret.write_text(concept(concept_type="Character", body="秘密"), encoding="utf-8")
+    link = world / "characters" / "k.md"
+    try:
+        link.symlink_to(secret)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available")
+
+    assert files.scan_concepts(world) == ()
+    assert files.read_world_text(world, "characters/k.md") is None
+
+
+def test_apply_one_reports_each_operation_and_to_file_ops_collapses(tmp_path: Path):
+    effects: files.Effects = {}
+    store = {"characters/k.md": concept(concept_type="Character", body="旧")}
+    read = store.get
+
+    first_label, first_warnings = files.apply_one(
+        effects,
+        FileEdit("characters/k.md", "旧", "新"),
+        narrative_path=NARRATIVE,
+        read_file=read,
+    )
+    second_label, second_warnings = files.apply_one(
+        effects, FileWrite(NARRATIVE, "正文"), narrative_path=NARRATIVE, read_file=read
+    )
+
+    assert (first_label, first_warnings) == ("edit", ())
+    assert (second_label, second_warnings) == ("create", ())
+    applied = files.to_file_ops(effects)
+    assert [file.path for file in applied] == ["characters/k.md", NARRATIVE]
+    assert "新" in applied[0].content
+
+
+def test_apply_one_returns_the_drop_reason(tmp_path: Path):
+    effects: files.Effects = {}
+
+    label, warnings = files.apply_one(
+        effects,
+        FileEdit("characters/missing.md", "旧", "新"),
+        narrative_path=NARRATIVE,
+        read_file=lambda _path: None,
+    )
+
+    assert label is None
+    assert warnings == ("dropped edit characters/missing.md: file does not exist",)
+    assert effects == {}
+
+
+def test_apply_one_keeps_the_duplicate_notice_before_a_drop():
+    """A dropped duplicate still reports the repeated path, as before the split."""
+    effects: files.Effects = {}
+
+    files.apply_one(
+        effects,
+        FileWrite("characters/k.md", concept(concept_type="Character", body="一")),
+        narrative_path=NARRATIVE,
+        read_file=lambda _path: None,
+    )
+    label, warnings = files.apply_one(
+        effects,
+        FileEdit("characters/k.md", "不存在的片段", "新"),
+        narrative_path=NARRATIVE,
+        read_file=lambda _path: None,
+    )
+
+    assert label is None
+    assert warnings == (
+        "duplicate path characters/k.md: applying in order",
+        "dropped edit characters/k.md: snippet occurs 0 times",
+    )
+
+
+def test_tool_read_refuses_a_drive_relative_path(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "lore.md").write_text("正文", encoding="utf-8")
+
+    assert files.tool_read(world, "C:lore.md") == (None, "file does not exist")
+    assert files.tool_list(world, "C:") == ((), "directory does not exist")
+
+
+def test_tool_read_refuses_a_short_name_for_a_hidden_directory(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / ".git").mkdir(parents=True)
+    (world / ".git" / "config").write_text("secret", encoding="utf-8")
+
+    # A literal hidden segment is refused before touching the filesystem.
+    assert files.tool_read(world, ".git/config") == (None, "file does not exist")
+    # Whatever else the OS resolves to inside .git is refused by the resolved
+    # hidden-segment check, not only by the literal input.
+    content, error = files.tool_read(world, "GIT~1/config")
+    assert error is not None
+    assert content is None
+
+
+def test_tool_list_accepts_a_trailing_slash(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / "characters" / "k.md").write_text("x", encoding="utf-8")
+
+    entries, error = files.tool_list(world, "characters/")
+
+    assert error is None
+    assert entries == ("k.md",)
+
+
+def test_tool_list_shows_plot_but_skips_symlinks(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "plot" / "round-01").mkdir(parents=True)
+    (world / "plot" / "round-01" / "narrative.md").write_text("正文", encoding="utf-8")
+    target = tmp_path / "outside.md"
+    target.write_text("x", encoding="utf-8")
+    link = world / "link.md"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available")
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    assert entries == ("plot/",)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junction semantics")
+def test_tool_list_skips_junctions(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    target = tmp_path / "outside"
+    target.mkdir()
+    alias = world / "alias"
+    result = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(alias), str(target)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        pytest.skip(f"junctions are not available: {result.stderr.strip()}")
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    assert "alias/" not in entries
+
+
+def _long_world(tmp_path: Path, lines: int) -> tuple[Path, list[str]]:
+    """A world whose ``lore.md`` has ``lines`` lines of 40 characters each."""
+    world = tmp_path / "world"
+    world.mkdir()
+    body = [f"第{i:03d}行 " + "字" * 35 for i in range(1, lines + 1)]
+    (world / "lore.md").write_text("\n".join(body), encoding="utf-8", newline="\n")
+    return world, body
+
+
+def _continue_at(page: str) -> int:
+    """The offset a page's last line tells the model to continue from."""
+    last = page.split("\n")[-1]
+    assert last.startswith("（共 ") and last.endswith(" 继续读）"), last
+    return int(last.split("offset=")[1].split(" ")[0])
+
+
+def test_tool_read_returns_a_small_file_whole(tmp_path: Path):
+    world, body = _long_world(tmp_path, lines=5)
+
+    content, error = files.tool_read(world, "lore.md")
+
+    assert (error, content) == (None, "\n".join(body))
+
+
+def test_tool_read_pages_keep_the_text_s_endings(tmp_path: Path):
+    """A page is the text as the world layer reads it, its last newline included.
+
+    The model edits what it read, so a page must end exactly where the file's
+    line ends; only the note that says where to continue is added.
+    """
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "lore.md").write_text("# 设定\n\n正文一\n正文二\n", encoding="utf-8", newline="\n")
+
+    first, error = files.tool_read(world, "lore.md", limit=3)
+    second, error2 = files.tool_read(world, "lore.md", offset=4)
+
+    assert (error, error2) == (None, None)
+    assert first == "# 设定\n\n正文一\n（共 4 行，已读到第 3 行；用 offset=4 继续读）"
+    assert second == "正文二\n"
+
+
+def test_tool_read_pages_a_long_file_by_lines(tmp_path: Path):
+    """A page ends at a line boundary under the limit and says where to continue."""
+    world, body = _long_world(tmp_path, lines=300)
+
+    first, error = files.tool_read(world, "lore.md")
+
+    assert error is None
+    first_lines = first.split("\n")
+    assert first_lines[-1].startswith("（共 300 行，已读到第 ")
+    shown = len(first_lines) - 1
+    assert first_lines[:-1] == body[:shown]
+    assert len(first) <= files.READ_CHAR_LIMIT
+    assert _continue_at(first) == shown + 1
+
+    second, error = files.tool_read(world, "lore.md", offset=_continue_at(first))
+
+    assert error is None
+    # The last page carries no note: nothing is left to continue with.
+    assert second == "\n".join(body[shown:])
+
+
+def test_tool_read_honours_a_line_limit(tmp_path: Path):
+    world, body = _long_world(tmp_path, lines=20)
+
+    content, error = files.tool_read(world, "lore.md", limit=5)
+
+    assert error is None
+    assert content.split("\n")[:5] == body[:5]
+    assert _continue_at(content) == 6
+
+
+def test_tool_read_refuses_an_offset_past_the_end(tmp_path: Path):
+    world, _body = _long_world(tmp_path, lines=20)
+
+    assert files.tool_read(world, "lore.md", offset=21) == (
+        None,
+        "the file has 20 lines; offset 21 is past the end",
+    )
+
+
+def test_tool_read_continues_inside_a_long_line(tmp_path: Path):
+    """A line longer than a page is split by its own character offset, not discarded."""
+    world = tmp_path / "world"
+    world.mkdir()
+    line = "头" * 500 + "字" * files.READ_CHAR_LIMIT
+    (world / "lore.md").write_text(line, encoding="utf-8", newline="\n")
+
+    content, error = files.tool_read(world, "lore.md")
+
+    assert error is None
+    assert len(content) <= files.READ_CHAR_LIMIT
+    note = content.rsplit("\n", 1)[1]
+    match = re.search(r"offset=1, char_offset=(\d+) 继续读本行）$", note)
+    assert match is not None
+    next_char = int(match.group(1))
+    assert f"第 1 行共 {len(line)} 字符；" in note
+    assert content[:next_char] == line[:next_char]
+    assert content[next_char] == "\n"
+
+    rest, error = files.tool_read(world, "lore.md", offset=1, char_offset=next_char)
+
+    assert error is None
+    assert rest == line[next_char:]
+
+
+def test_tool_read_walks_a_long_jsonl_line_to_its_end(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    text = "{" + '"正文":' + "头" * 20000 + "}\n下一行\n"
+    (world / "history.jsonl").write_text(text, encoding="utf-8", newline="\n")
+    read = ""
+    offset = 1
+    char_offset = 0
+    while True:
+        page, error = files.tool_read(
+            world, "history.jsonl", offset=offset, char_offset=char_offset
+        )
+        assert error is None
+        assert len(page) <= files.READ_CHAR_LIMIT
+        match = re.search(r"offset=(\d+), char_offset=(\d+) 继续读本行）$", page)
+        if match is None:
+            read += page
+            break
+        read += page[: page.rfind("\n（共 ")]
+        offset, char_offset = int(match.group(1)), int(match.group(2))
+    assert read == text
+
+
+def test_tool_read_honours_max_chars_without_a_hard_cap(tmp_path: Path):
+    world, body = _long_world(tmp_path, lines=300)
+
+    page, error = files.tool_read(world, "lore.md", max_chars=300)
+
+    assert error is None
+    assert len(page) <= 300
+    lines_ = page.split("\n")
+    assert lines_[:-1] == body[: len(lines_) - 1]
+    assert _continue_at(page) == len(lines_)
+
+    whole, error = files.tool_read(world, "lore.md", max_chars=100_000)
+
+    assert error is None
+    assert whole == "\n".join(body)
+    assert files.tool_read(world, "lore.md", max_chars=0) == (
+        None,
+        "max_chars must be an integer of at least 1",
+    )
+
+
+def test_tool_read_continues_at_a_character_inside_the_first_line(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "lore.md").write_text("0123456789\nabc\n", encoding="utf-8", newline="\n")
+
+    page, error = files.tool_read(world, "lore.md", offset=1, limit=1, char_offset=5)
+
+    assert error is None
+    assert page == ("56789\n（共 2 行，已读到第 1 行；用 offset=2 继续读）")
+    assert files.tool_read(world, "lore.md", offset=1, char_offset=11) == (
+        None,
+        "line 1 has 11 characters; char_offset 11 is past its end",
+    )
+
+
+def test_tail_clip_keeps_the_end_and_says_how_much_went():
+    """A plugin's answer reaches the model by its end: reports end with the point.
+
+    Both ends of the text are marked and the expected result is written out
+    here, so a version that kept the start instead would not match.
+    """
+    text = "头" * 8100 + "尾" * 900
+
+    clipped = files.tail_clip(text)
+
+    prefix = "（开头省略了 1028 字符，无法再读取；以下是结尾）\n"
+    assert len(clipped) == files.READ_CHAR_LIMIT
+    assert clipped == prefix + "头" * (7100 - len(prefix)) + "尾" * 900
+    assert files.tail_clip("短") == "短"
+
+
+def test_tool_read_splits_lines_on_the_newline_only(tmp_path: Path):
+    """A page is the file's own text: characters Python counts as line breaks stay put."""
+    world = tmp_path / "world"
+    world.mkdir()
+    first = "alpha\x0bbeta\u2028gamma"
+    (world / "lore.md").write_text(first + "\nsecond\n", encoding="utf-8", newline="\n")
+
+    page, error = files.tool_read(world, "lore.md", limit=1)
+
+    assert (error, page) == (None, first + "\n（共 2 行，已读到第 1 行；用 offset=2 继续读）")
+    assert files.tool_read(world, "lore.md", offset=2) == ("second\n", None)
+
+
+def test_tool_read_edge_windows(tmp_path: Path):
+    world, body = _long_world(tmp_path, lines=5)
+
+    # a limit past the end reads to the end; the last line is its own page
+    assert files.tool_read(world, "lore.md", limit=50) == ("\n".join(body), None)
+    assert files.tool_read(world, "lore.md", offset=5) == (body[4], None)
+    # an empty last line keeps its newline; beyond it there is nothing
+    (world / "nl.md").write_text("a\n\n", encoding="utf-8", newline="\n")
+    assert files.tool_read(world, "nl.md") == ("a\n\n", None)
+    assert files.tool_read(world, "nl.md", offset=2) == ("\n", None)
+    assert files.tool_read(world, "nl.md", offset=3)[0] is None
+    # an empty file is an empty page, not a missing one
+    (world / "empty.md").write_text("", encoding="utf-8", newline="\n")
+    assert files.tool_read(world, "empty.md") == ("", None)
+
+
+def test_read_world_text_preserves_crlf_and_rejects_nul(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "crlf.md").write_bytes(b"line1\r\nline2\r\n")
+    assert files.read_world_text(world, "crlf.md") == "line1\r\nline2\r\n"
+    assert files.read_world_text(world, "bad\x00.md") is None
+
+
+def test_tool_read_hides_hidden_paths(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / ".git").mkdir(parents=True)
+    (world / ".git" / "config").write_text("secret", encoding="utf-8")
+
+    content, error = files.tool_read(world, ".git/config")
+
+    assert content is None
+    assert error == "file does not exist"
+
+
+def test_tool_read_reports_a_missing_file(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+
+    assert files.tool_read(world, "characters/none.md") == (None, "file does not exist")
+
+
+def test_tool_list_marks_directories_and_skips_hidden(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / "characters" / "k.md").write_text("x", encoding="utf-8")
+    (world / ".git").mkdir()
+    (world / "index.md").write_text("x", encoding="utf-8")
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    assert entries == ("characters/", "index.md")
+
+
+def test_tool_list_caps_a_large_directory(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    for index in range(files.LIST_ENTRY_LIMIT + 5):
+        (world / f"f{index:03d}.md").write_text("x", encoding="utf-8")
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    assert len(entries) == files.LIST_ENTRY_LIMIT + 1
+    assert "还有 5 项" in entries[-1]
+
+
+def test_tool_list_rejects_an_escaping_path(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+
+    assert files.tool_list(world, "../") == ((), "directory does not exist")
+    expected_etc = (
+        "directory does not exist"
+        if os.name == "nt"
+        else "outside the world: no external directory is granted yet"
+    )
+    assert files.tool_list(world, "/etc") == ((), expected_etc)
+
+
+def test_narrative_body_strips_crlf_frontmatter():
+    from server.world import rounds
+
+    text = "---\r\nround: 1\r\n---\r\n\r\n第一行\r\n第二行\r\n"
+    assert rounds.narrative_body(text) == "第一行\n第二行\n"
+
+
+def test_read_and_list_result_formatting_is_shared():
+    read_ok = files.format_read_result("lore/a.md", "正文", None, offset=3)
+    assert (read_ok.ok, read_ok.summary, read_ok.model_text()) == (
+        True,
+        "read lore/a.md (2 chars, lines 3+)",
+        "正文",
+    )
+    read_empty = files.format_read_result("lore/empty.md", "", None)
+    assert (read_empty.ok, read_empty.content, read_empty.model_text()) == (
+        True,
+        "",
+        "read lore/empty.md (0 chars)",
+    )
+    read_err = files.format_read_result("lore/missing.md", None, "file does not exist")
+    assert (read_err.ok, read_err.summary, read_err.model_text()) == (
+        False,
+        "read lore/missing.md: file does not exist",
+        "file does not exist",
+    )
+
+    list_ok = files.format_list_result("lore", ("a.md",), None)
+    assert (list_ok.ok, list_ok.summary, list_ok.model_text()) == (
+        True,
+        "list lore (1 entries)",
+        "a.md",
+    )
+    list_empty = files.format_list_result("lore/void", (), None)
+    assert (list_empty.ok, list_empty.content, list_empty.model_text()) == (
+        True,
+        "",
+        "list lore/void (0 entries)",
+    )
+    list_err = files.format_list_result("nowhere", (), "directory does not exist")
+    assert (list_err.ok, list_err.summary, list_err.model_text()) == (
+        False,
+        "list nowhere: directory does not exist",
+        "directory does not exist",
+    )
