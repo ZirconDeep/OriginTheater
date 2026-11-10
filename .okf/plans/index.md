@@ -14,6 +14,8 @@
 - [输入级重置与编辑重发](input-checkpoints.md) - v3 事件模型下的「编辑并重发」设计：重置到该交互之前，再按原入口重发文本；不新增输入级回退/分支。
 - [M3.5 模型提供商配置](model-provider-config.md) - 应用内模型 profile 的增删改、active 切换、保存校验与连通性测试设计；决策 MC-D1–MC-D9、API 契约、界面布局、工作包与测试矩阵。
 - [M3.5 增强：自动获取模型列表](model-list-discovery.md) - 从提供商 `/models` 自动填充模型名的设计：保存后自动获取 + 手动刷新，保留手填与保存兜底，决策 MD-D1–MD-D9 与测试矩阵。
+- [生成层重做：编码 agent 式工具循环](generation-agent-loop.md) - 多步原生工具调用循环与多次变更集设计：决策 AL-D1–AL-D17、事件 v3、取消与门禁、`RunState` 与前端，不设步数上限、不做 v2 兼容层。
+- [流式执行：模型输出边生成边返回，页面轮询运行状态](streaming-execution.md) - `ModelClient.stream()` SSE 增量汇合、运行句柄流式快照与页面轮询设计。
 - [M4 自由提示词树](m4-prompt-tree.md) - 单 JSON 预设、固定两槽位组、`{{path:}}` 与内置变量、挂树预算、系统层保留、预览端点与 react-arborist 树编辑器设计；决策 PT-D1–PT-D12。
 - [M4 详细测试方案](m4-test-definition.md) - M4 提示词树的风险驱动测试定义——预设存取与校验、树展开、变量解析与静默删除、挂树预算、系统层保留、记录与生效、预览与界面行为（A–I 组）。
 - [节点身份与历史推导](node-identity.md) - 用提交末尾单行 `Interaction-Id` 建立提交与交互的关联设计，删除节点展示元数据与逐行归属反推。
