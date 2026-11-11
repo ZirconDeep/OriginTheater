@@ -370,6 +370,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Credentials */
+        get: operations["get_credentials_api_credentials_get"];
+        /** Put Credentials */
+        put: operations["put_credentials_api_credentials_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/credentials/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Credentials */
+        post: operations["test_credentials_api_credentials_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/credentials/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List Models
+         * @description Discover model ids without requiring a model name.
+         *
+         *     A saved profile contributes its stored key only when the caller names it
+         *     and leaves ``api_key`` unset; an explicit empty string means no key. This
+         *     mirrors the save and test contracts and never echoes a key back.
+         */
+        post: operations["list_models_api_credentials_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -513,6 +572,79 @@ export interface components {
         CreateWorldRequest: {
             /** Name */
             name: string;
+        };
+        /**
+         * CredentialsModelsRequest
+         * @description A one-off model-list probe; a model name is intentionally optional.
+         */
+        CredentialsModelsRequest: {
+            /** Name */
+            name?: string | null;
+            /** Base Url */
+            base_url: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+        };
+        /** CredentialsModelsResponse */
+        CredentialsModelsResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Status */
+            status?: number | null;
+            /** Cause */
+            cause?: string | null;
+            /** Message */
+            message?: string | null;
+            /** Models */
+            models?: string[];
+        };
+        /** CredentialsPayload */
+        CredentialsPayload: {
+            /** Valid */
+            valid: boolean;
+            /** Error */
+            error?: string | null;
+            /** Active */
+            active: string;
+            /** Profiles */
+            profiles?: {
+                [key: string]: components["schemas"]["ProfilePayload"];
+            };
+        };
+        /** CredentialsTestRequest */
+        CredentialsTestRequest: {
+            /** Name */
+            name?: string | null;
+            profile: components["schemas"]["ProfileUpdate"];
+        };
+        /** CredentialsTestResponse */
+        CredentialsTestResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Status */
+            status?: number | null;
+            /** Cause */
+            cause?: string | null;
+            /** Message */
+            message?: string | null;
+        };
+        /** CredentialsUpdate */
+        CredentialsUpdate: {
+            /**
+             * Active
+             * @default
+             */
+            active: string;
+            /** Profiles */
+            profiles?: {
+                [key: string]: components["schemas"]["ProfileUpdate"];
+            };
         };
         /** DecisionPayload */
         DecisionPayload: {
@@ -798,6 +930,37 @@ export interface components {
             type: string;
             /** Plugin */
             plugin: string;
+        };
+        /**
+         * ProfilePayload
+         * @description One model provider with the key reduced to a hint.
+         */
+        ProfilePayload: {
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+            /** Timeout Seconds */
+            timeout_seconds: number;
+            /** Max Retries */
+            max_retries: number;
+            /** Api Key Set */
+            api_key_set: boolean;
+            /** Api Key Hint */
+            api_key_hint: string;
+        };
+        /** ProfileUpdate */
+        ProfileUpdate: {
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Timeout Seconds */
+            timeout_seconds?: number | null;
+            /** Max Retries */
+            max_retries?: number | null;
         };
         /** RejectResponse */
         RejectResponse: {
@@ -2169,6 +2332,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_credentials_api_credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsPayload"];
+                };
+            };
+        };
+    };
+    put_credentials_api_credentials_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsPayload"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_credentials_api_credentials_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsTestResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_models_api_credentials_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsModelsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsModelsResponse"];
                 };
             };
             /** @description Request validation failed */
