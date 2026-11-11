@@ -21,6 +21,7 @@ from server.api.health import router as health_router
 from server.api.history import router as history_router
 from server.api.modes import router as modes_router
 from server.api.narrative import router as narrative_router
+from server.api.prompts import router as prompts_router
 from server.api.runs import router as runs_router
 from server.api.settings import router as settings_router
 from server.api.world_state import router as world_state_router
@@ -212,6 +213,7 @@ def create_app(
     api.include_router(world_state_router)
     api.include_router(history_router)
     api.include_router(settings_router)
+    api.include_router(prompts_router)
     app.include_router(api)
 
     if mount_web:

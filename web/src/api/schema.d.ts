@@ -429,6 +429,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Prompts
+         * @description The stored preset; the built-in default when missing or damaged.
+         *
+         *     A missing file never writes to disk here (the editor seeds on first
+         *     save, the generation path on first read). A damaged file also returns
+         *     the built-in default as the ``preset`` — with ``valid=false`` and the
+         *     diagnosis — so the editor offers the default content to repair with
+         *     instead of an empty tree.
+         */
+        get: operations["get_prompts_api_prompts_get"];
+        /** Put Prompts */
+        put: operations["put_prompts_api_prompts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prompts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Prompts
+         * @description Expand the stored preset against a world's current workspace.
+         *
+         *     Read-only: no world lock, no writes, no node. With no world chosen the
+         *     world-dependent variables resolve as unresolved diagnostics. A player
+         *     exceeding its effective budget surfaces as the same failure the
+         *     generation path would raise, mapped to a 422 with the familiar message.
+         */
+        post: operations["preview_prompts_api_prompts_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -932,6 +984,68 @@ export interface components {
             plugin: string;
         };
         /**
+         * PresetNode
+         * @description One node of the preset tree.
+         *
+         *     ``text`` is None for group nodes and the node text for leaves. A group
+         *     may carry an empty children list: it simply renders nothing until nodes
+         *     are dragged in, which keeps mid-edit saves possible.
+         */
+        "PresetNode-Input": {
+            /** Id */
+            id?: string;
+            /** Name */
+            name: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Entries
+             * @default both
+             * @enum {string}
+             */
+            entries: "advance" | "chat" | "both";
+            /** Text */
+            text?: string | null;
+            /** Children */
+            children?: components["schemas"]["PresetNode-Input"][] | null;
+            /** Budget */
+            budget?: number | null;
+        };
+        /**
+         * PresetNode
+         * @description One node of the preset tree.
+         *
+         *     ``text`` is None for group nodes and the node text for leaves. A group
+         *     may carry an empty children list: it simply renders nothing until nodes
+         *     are dragged in, which keeps mid-edit saves possible.
+         */
+        "PresetNode-Output": {
+            /** Id */
+            id?: string;
+            /** Name */
+            name: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Entries
+             * @default both
+             * @enum {string}
+             */
+            entries: "advance" | "chat" | "both";
+            /** Text */
+            text?: string | null;
+            /** Children */
+            children?: components["schemas"]["PresetNode-Output"][] | null;
+            /** Budget */
+            budget?: number | null;
+        };
+        /**
          * ProfilePayload
          * @description One model provider with the key reduced to a hint.
          */
@@ -961,6 +1075,120 @@ export interface components {
             timeout_seconds?: number | null;
             /** Max Retries */
             max_retries?: number | null;
+        };
+        /** PromptDiagnosticModel */
+        PromptDiagnosticModel: {
+            /** Node Id */
+            node_id: string;
+            /** Variable */
+            variable: string;
+            /** Reason */
+            reason: string;
+        };
+        /** PromptNodeStatModel */
+        PromptNodeStatModel: {
+            /** Node Id */
+            node_id: string;
+            /** Name */
+            name: string;
+            /** Chars */
+            chars: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        /**
+         * PromptPreset
+         * @description The whole preset document.
+         */
+        "PromptPreset-Input": {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Preset Id */
+            preset_id?: string;
+            /**
+             * Total Budget
+             * @default 16000
+             */
+            total_budget: number | null;
+            /** System */
+            system?: components["schemas"]["PresetNode-Input"][];
+            /** User */
+            user?: components["schemas"]["PresetNode-Input"][];
+        };
+        /**
+         * PromptPreset
+         * @description The whole preset document.
+         */
+        "PromptPreset-Output": {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Preset Id */
+            preset_id?: string;
+            /**
+             * Total Budget
+             * @default 16000
+             */
+            total_budget: number | null;
+            /** System */
+            system?: components["schemas"]["PresetNode-Output"][];
+            /** User */
+            user?: components["schemas"]["PresetNode-Output"][];
+        };
+        /** PromptPresetResponse */
+        PromptPresetResponse: {
+            /** Valid */
+            valid: boolean;
+            /** Error */
+            error?: string | null;
+            preset?: components["schemas"]["PromptPreset-Output"] | null;
+        };
+        /** PromptPreviewRequest */
+        PromptPreviewRequest: {
+            /** World Id */
+            world_id?: string | null;
+            /**
+             * Entry
+             * @default advance
+             */
+            entry: string;
+            /** Include Node */
+            include_node?: string | null;
+            /** Include Group */
+            include_group?: string | null;
+        };
+        /** PromptPreviewResponse */
+        PromptPreviewResponse: {
+            /** Messages */
+            messages: {
+                [key: string]: unknown;
+            }[];
+            /** Diagnostics */
+            diagnostics: components["schemas"]["PromptDiagnosticModel"][];
+            /** Node Stats */
+            node_stats: components["schemas"]["PromptNodeStatModel"][];
+            /** System Chars */
+            system_chars: number;
+            /** User Chars */
+            user_chars: number;
+            /** System Warning */
+            system_warning: boolean;
+            /** User Warning */
+            user_warning: boolean;
+            /** Preset Id */
+            preset_id: string;
+            /** Preset Hash */
+            preset_hash: string;
         };
         /** RejectResponse */
         RejectResponse: {
@@ -2451,6 +2679,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CredentialsModelsResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_prompts_api_prompts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptPresetResponse"];
+                };
+            };
+        };
+    };
+    put_prompts_api_prompts_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptPreset-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptPresetResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_prompts_api_prompts_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptPreviewResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Request validation failed */
