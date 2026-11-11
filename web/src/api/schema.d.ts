@@ -250,6 +250,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/{world_id}/external-roots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List External Roots Endpoint */
+        get: operations["list_external_roots_endpoint_api_worlds__world_id__external_roots_get"];
+        put?: never;
+        /** Grant External Root Endpoint */
+        post: operations["grant_external_root_endpoint_api_worlds__world_id__external_roots_post"];
+        /** Revoke External Root Endpoint */
+        delete: operations["revoke_external_root_endpoint_api_worlds__world_id__external_roots_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/worlds/{world_id}/history": {
         parameters: {
             query?: never;
@@ -506,8 +525,8 @@ export interface components {
         };
         /** BranchRequest */
         BranchRequest: {
-            /** Node */
-            node: string;
+            /** Node Sha */
+            node_sha: string;
             /** Name */
             name: string;
         };
@@ -518,16 +537,14 @@ export interface components {
             line: string;
             /** Tip */
             tip: string;
-            /** Branch */
-            branch: string;
         };
         /** BranchesResponse */
         BranchesResponse: {
             world: components["schemas"]["WorldPayload"];
             /** Current Line */
             current_line: string;
-            /** Branches */
-            branches: components["schemas"]["BranchPayload"][];
+            /** Lines */
+            lines: components["schemas"]["BranchPayload"][];
         };
         /** CancelResponse */
         CancelResponse: {
@@ -559,8 +576,8 @@ export interface components {
             round: number;
             /** Interaction No */
             interaction_no?: number | null;
-            /** Target */
-            target: string | null;
+            /** Change Kind */
+            change_kind: ("narrative" | "world") | null;
             /** Text */
             text?: string | null;
             /** Warnings */
@@ -748,8 +765,8 @@ export interface components {
             reasoning?: string | null;
             /** In Reply To */
             in_reply_to?: string | null;
-            /** Target */
-            target?: string | null;
+            /** Change Kind */
+            change_kind?: ("narrative" | "world") | null;
             /** Files */
             files?: components["schemas"]["DirectorFilePayload"][];
             /** Warnings */
@@ -763,6 +780,11 @@ export interface components {
             auto?: boolean | null;
             tool?: components["schemas"]["ToolPayload"] | null;
         };
+        /** DirectorEventsResponse */
+        DirectorEventsResponse: {
+            /** Events */
+            events: components["schemas"]["DirectorEventPayload"][];
+        };
         /** DirectorFilePayload */
         DirectorFilePayload: {
             /** Path */
@@ -775,15 +797,10 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** DirectorMessagesResponse */
-        DirectorMessagesResponse: {
-            /** Messages */
-            messages: components["schemas"]["DirectorEventPayload"][];
-        };
         /** EditInputRequest */
         EditInputRequest: {
-            /** Node */
-            node: string;
+            /** Node Sha */
+            node_sha: string;
             /** Text */
             text?: string | null;
         };
@@ -806,6 +823,19 @@ export interface components {
             /** Details */
             details?: unknown;
         };
+        /**
+         * ExternalRootRequest
+         * @description One author-granted external read directory.
+         */
+        ExternalRootRequest: {
+            /** Path */
+            path: string;
+        };
+        /** ExternalRootsResponse */
+        ExternalRootsResponse: {
+            /** Roots */
+            roots: string[];
+        };
         /** FailurePayload */
         FailurePayload: {
             /** Interaction Id */
@@ -814,8 +844,8 @@ export interface components {
             cause: string | null;
             /** Message */
             message: string | null;
-            /** Phase */
-            phase?: string | null;
+            /** Failure Phase */
+            failure_phase?: string | null;
             /** At */
             at?: string | null;
             /** Round */
@@ -963,13 +993,13 @@ export interface components {
         };
         /** PlayerRequest */
         PlayerRequest: {
-            /** Entity */
-            entity?: string | null;
+            /** Player Entity */
+            player_entity?: string | null;
         };
         /** PlayerResponse */
         PlayerResponse: {
-            /** Player */
-            player: string | null;
+            /** Player Entity */
+            player_entity: string | null;
         };
         /**
          * PluginMedia
@@ -1179,12 +1209,12 @@ export interface components {
             node_stats: components["schemas"]["PromptNodeStatModel"][];
             /** System Chars */
             system_chars: number;
-            /** User Chars */
-            user_chars: number;
+            /** Context Chars */
+            context_chars: number;
             /** System Warning */
             system_warning: boolean;
-            /** User Warning */
-            user_warning: boolean;
+            /** Context Warning */
+            context_warning: boolean;
             /** Preset Id */
             preset_id: string;
             /** Preset Hash */
@@ -1199,8 +1229,8 @@ export interface components {
         };
         /** RollbackRequest */
         RollbackRequest: {
-            /** Node */
-            node: string;
+            /** Node Sha */
+            node_sha: string;
         };
         /**
          * RoundInputItem
@@ -1336,8 +1366,8 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
-            /** Content */
-            content: string;
+            /** Raw */
+            raw: string;
             /** Entity */
             entity?: string | null;
             /**
@@ -1376,8 +1406,8 @@ export interface components {
             corrupt_reason: string | null;
             /** Is Current */
             is_current: boolean;
-            /** Rounds */
-            rounds: number;
+            /** Round Count */
+            round_count: number;
         };
         /** WorldListResponse */
         WorldListResponse: {
@@ -1400,8 +1430,8 @@ export interface components {
             line: string;
             /** Tip */
             tip: string;
-            /** Rounds */
-            rounds: number;
+            /** Round Count */
+            round_count: number;
         };
         /** WorldTreeResponse */
         WorldTreeResponse: {
@@ -1409,8 +1439,8 @@ export interface components {
             index?: string | null;
             /** Concepts */
             concepts: components["schemas"]["TreeConceptPayload"][];
-            /** Player Character */
-            player_character?: string | null;
+            /** Player Entity */
+            player_entity?: string | null;
         };
     };
     responses: never;
@@ -1916,7 +1946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DirectorMessagesResponse"];
+                    "application/json": components["schemas"]["DirectorEventsResponse"];
                 };
             };
             /** @description World, change set or history node not found */
@@ -2134,6 +2164,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_external_roots_endpoint_api_worlds__world_id__external_roots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalRootsResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    grant_external_root_endpoint_api_worlds__world_id__external_roots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalRootRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalRootsResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_external_root_endpoint_api_worlds__world_id__external_roots_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalRootRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalRootsResponse"];
                 };
             };
             /** @description World, change set or history node not found */

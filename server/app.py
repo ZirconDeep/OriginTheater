@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from server.api.director import router as director_router
+from server.api.grants import router as grants_router
 from server.api.guard import LocalGuardMiddleware
 from server.api.health import router as health_router
 from server.api.history import router as history_router
@@ -211,6 +212,7 @@ def create_app(
     api.include_router(director_router)
     api.include_router(modes_router)
     api.include_router(world_state_router)
+    api.include_router(grants_router)
     api.include_router(history_router)
     api.include_router(settings_router)
     api.include_router(prompts_router)
