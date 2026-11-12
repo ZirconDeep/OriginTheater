@@ -4,6 +4,7 @@ import { AppNav } from './components/AppNav'
 import { useOpenWorld } from './hooks/useOpenWorld'
 import { useWorldPoll } from './hooks/useRun'
 import { CreateWorldPage } from './pages/CreateWorldPage'
+import { ModelSettingsPage } from './pages/ModelSettingsPage'
 import { StoryPage } from './pages/StoryPage'
 import { WorldListPage } from './pages/WorldListPage'
 
@@ -22,6 +23,7 @@ function App() {
       <main className="app-content">
         <Routes>
           <Route path="/" element={<WorldListPage />} />
+          <Route path="/settings/models" element={<ModelSettingsPage />} />
           <Route path="/worlds/new" element={<CreateWorldPage />} />
           <Route
             path="/worlds/:worldId"

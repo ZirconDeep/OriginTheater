@@ -167,6 +167,12 @@ export function AppNav({ worldId, opened }: Props) {
           </span>
           <span className="app-nav-label">世界列表</span>
         </NavLink>
+        <NavLink to="/settings/models" title="模型设置" className={navItemClassName}>
+          <span className="app-nav-icon" aria-hidden="true">
+            ⚙
+          </span>
+          <span className="app-nav-label">模型设置</span>
+        </NavLink>
         {worldId !== null && (
           <NavLink
             to={`/worlds/${worldId}/state`}
