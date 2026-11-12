@@ -1,0 +1,276 @@
+.director-panel {
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+}
+
+.director-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+  max-height: 60vh;
+  overflow: auto;
+  padding-right: 0;
+}
+
+.chat-author,
+.chat-director {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 0.6rem;
+  margin: 0;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  padding: 0.45rem 0.7rem;
+  white-space: pre-wrap;
+}
+
+.chat-author {
+  align-self: flex-end;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.chat-director {
+  align-self: flex-start;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.change-set-note {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-left: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 0.45rem 0.7rem;
+  white-space: pre-wrap;
+}
+
+.director-round {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.director-round-header h3 {
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.director-interaction {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.director-interaction-label {
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.director-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.director-entry + .director-entry {
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  padding-top: 0.5rem;
+}
+
+.director-entry-label {
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.director-input {
+  border-top: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  margin-top: 0.8rem;
+  padding-top: 1rem;
+}
+
+.visually-hidden {
+  border: 0;
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.change-set-file {
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding: 0.4rem 0;
+}
+
+.change-set-file summary {
+  cursor: pointer;
+}
+
+.change-set-file pre {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: 4px;
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0.5rem;
+}
+
+.warnings {
+  color: #b9770e;
+  font-size: 0.85rem;
+}
+
+.display-prefs {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.display-prefs label {
+  align-items: center;
+  display: flex;
+  font-size: inherit;
+  gap: 0.3rem;
+}
+
+.display-prefs select {
+  font: inherit;
+  padding: 0.2rem 0.4rem;
+}
+
+.change-set-summary {
+  font-size: 0.85rem;
+  padding-left: 1.2rem;
+}
+
+.change-set-summary code {
+  word-break: break-all;
+}
+
+/* Inline tool line: one line per call, expandable to the full result. */
+.tool-line {
+  margin: 0;
+}
+
+.tool-line > summary {
+  cursor: pointer;
+}
+
+.tool-line code {
+  word-break: break-all;
+}
+
+.tool-line.failed > summary,
+.tool-line.failed:not(details) {
+  color: #b45309;
+}
+
+/* Tool lines sit inside the flow, so they add no separators of their own. */
+.tool-entry {
+  padding-top: 0;
+}
+
+.director-entry + .tool-entry,
+.tool-entry + .director-entry {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Live polling overlay: sits after the persisted thread and disappears when it
+   catches up with the persisted terminal event. */
+.director-live {
+  border-left: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-left: 0.6rem;
+}
+
+.live-text {
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.live-reasoning > summary {
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.cancel-run {
+  margin-left: auto;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  cursor: pointer;
+}
+
+.cancel-run:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.change-list code {
+  word-break: break-all;
+}
+
+.badge {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  padding: 0.05rem 0.5rem;
+}
+
+.conflict-recovery {
+  background: color-mix(in srgb, #d9822b 12%, transparent);
+  border: 1px solid color-mix(in srgb, #d9822b 45%, transparent);
+  border-radius: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.conflict-recovery > p:first-child {
+  margin: 0;
+}
+
+.change-list label {
+  align-items: center;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.input-edit-form {
+  align-items: flex-start;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.input-edit-form textarea {
+  flex: 1 1 16rem;
+  min-width: 10rem;
+}

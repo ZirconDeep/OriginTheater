@@ -4,6 +4,7 @@ import { AppNav } from './components/AppNav'
 import { useOpenWorld } from './hooks/useOpenWorld'
 import { useWorldPoll } from './hooks/useRun'
 import { CreateWorldPage } from './pages/CreateWorldPage'
+import { StoryPage } from './pages/StoryPage'
 import { WorldListPage } from './pages/WorldListPage'
 
 function App() {
@@ -11,7 +12,7 @@ function App() {
   const rawWorldId = match?.params.worldId ?? null
   // /worlds/new is the create page, not an open world.
   const worldId = rawWorldId === 'new' ? null : rawWorldId
-  const { opened } = useOpenWorld(worldId)
+  const { opened, error: openError } = useOpenWorld(worldId)
   useWorldPoll(worldId, opened)
 
   return (
@@ -22,6 +23,17 @@ function App() {
         <Routes>
           <Route path="/" element={<WorldListPage />} />
           <Route path="/worlds/new" element={<CreateWorldPage />} />
+          <Route
+            path="/worlds/:worldId"
+            element={
+              <StoryPage
+                key={worldId ?? ''}
+                worldId={worldId ?? ''}
+                opened={opened}
+                openError={openError}
+              />
+            }
+          />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
