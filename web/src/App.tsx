@@ -1,0 +1,41 @@
+import { Link, Route, Routes, useMatch } from 'react-router-dom'
+
+import { AppNav } from './components/AppNav'
+import { useOpenWorld } from './hooks/useOpenWorld'
+import { useWorldPoll } from './hooks/useRun'
+import { CreateWorldPage } from './pages/CreateWorldPage'
+import { WorldListPage } from './pages/WorldListPage'
+
+function App() {
+  const match = useMatch('/worlds/:worldId/*')
+  const rawWorldId = match?.params.worldId ?? null
+  // /worlds/new is the create page, not an open world.
+  const worldId = rawWorldId === 'new' ? null : rawWorldId
+  const { opened } = useOpenWorld(worldId)
+  useWorldPoll(worldId, opened)
+
+  return (
+    <div className="app">
+      <AppNav worldId={worldId} opened={opened} />
+
+      <main className="app-content">
+        <Routes>
+          <Route path="/" element={<WorldListPage />} />
+          <Route path="/worlds/new" element={<CreateWorldPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </main>
+    </div>
+  )
+}
+
+function NotFoundPage() {
+  return (
+    <section>
+      <h1>页面不存在</h1>
+      <Link to="/">返回世界列表</Link>
+    </section>
+  )
+}
+
+export default App

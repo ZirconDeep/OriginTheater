@@ -1,0 +1,524 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.6;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  box-sizing: border-box;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.app-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 1.5rem 0.75rem;
+}
+
+.app-nav {
+  border-right: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow: hidden auto;
+  padding: 1.5rem 0.75rem;
+  position: relative;
+  width: var(--nav-width, 11rem);
+}
+
+.app-nav-brand {
+  align-items: center;
+  color: inherit;
+  display: flex;
+  font-weight: 600;
+  gap: 0.6rem;
+  padding: 0.4rem 0.5rem;
+  text-decoration: none;
+}
+
+.app-nav-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.app-nav-item {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0.6rem;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 0.6rem;
+  padding: 0.45rem 0.5rem;
+  text-align: left;
+  text-decoration: none;
+  width: 100%;
+}
+
+.app-nav-item:hover:not(:disabled),
+.app-nav-item:focus-visible {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.app-nav-item.active {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.app-nav-icon {
+  flex: none;
+  text-align: center;
+  width: 1.2rem;
+}
+
+.app-nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-nav-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: auto;
+}
+
+.app-nav-resizer {
+  bottom: 0;
+  cursor: col-resize;
+  position: absolute;
+  right: -0.25rem;
+  top: 0;
+  touch-action: none;
+  width: 0.5rem;
+}
+
+.app-nav-resizer::after {
+  background: transparent;
+  content: '';
+  display: block;
+  height: 100%;
+  margin: 0 auto;
+  width: 2px;
+}
+
+.app-nav-resizer:hover::after,
+.app-nav-resizer:focus-visible::after {
+  background: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+@media (max-width: 63.99rem) {
+  .app-nav {
+    align-items: center;
+    padding: 1.5rem 0.5rem;
+    width: 3.5rem;
+  }
+
+  .app-nav-label {
+    display: none;
+  }
+
+  .app-nav-resizer {
+    display: none;
+  }
+
+  .app-nav-brand,
+  .app-nav-item {
+    justify-content: center;
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+  }
+}
+
+.page-header {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+}
+
+.page-header h1,
+.card-header h1,
+.card-header h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.card-header {
+  align-items: center;
+  border-bottom: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  min-height: 2rem;
+}
+
+.meta {
+  color: color-mix(in srgb, currentColor 65%, transparent);
+  font-size: 0.85rem;
+}
+
+.world-list {
+  list-style: none;
+  max-width: 56rem;
+  padding: 0;
+}
+
+.world-list li {
+  align-items: baseline;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.6rem 0;
+}
+
+.corrupt {
+  color: #c0392b;
+}
+
+form {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 22rem;
+}
+
+input,
+textarea {
+  /* Paint form controls ourselves: some browsers ignore color-scheme for
+     them and render white boxes on the dark canvas. */
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+
+label {
+  font-size: 0.9rem;
+}
+
+button {
+  cursor: pointer;
+  font: inherit;
+  padding: 0.4rem 1rem;
+  width: fit-content;
+}
+
+button:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+textarea:disabled {
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+
+.button {
+  text-decoration: none;
+}
+
+.story-rounds,
+.director-thread {
+  scrollbar-gutter: stable;
+}
+
+.round {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.round:first-child {
+  margin-top: 0;
+}
+
+.round-header {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+
+.round h2 {
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.round-narrative {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+  padding: 0.6rem 0.8rem;
+  white-space: pre-wrap;
+}
+
+.narrative {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.trigger-note {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-left: 3px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0.6rem;
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  white-space: pre-wrap;
+}
+
+.user-input-line {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.user-input-line > .trigger-note,
+.user-input-line > .chat-author {
+  flex: 0 1 auto;
+}
+
+.input-edit-trigger {
+  flex: 0 0 auto;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.user-input-line > .input-edit-trigger {
+  margin-top: 0.45rem;
+}
+
+.input-edit-trigger:hover,
+.input-edit-trigger:focus-visible {
+  opacity: 1;
+}
+
+.input-editor-inline {
+  align-items: flex-start;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.actions {
+  margin-top: 1.5rem;
+}
+
+.error {
+  color: #c0392b;
+}
+
+textarea {
+  resize: vertical;
+  width: 100%;
+}
+
+.story-input {
+  border-top: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+
+.story-input-row,
+.director-input-row {
+  align-items: stretch;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.story-input-row textarea,
+.director-input-row textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.story-send,
+.director-send {
+  align-items: center;
+  border-radius: 0.6rem;
+  display: flex;
+  flex: none;
+  font-size: 1.05rem;
+  justify-content: center;
+  padding: 0;
+  width: 2.75rem;
+}
+
+.story-page {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.story-main,
+.story-sidebar {
+  min-width: 0;
+}
+
+.story-sidebar {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  position: relative;
+}
+
+@container (max-width: 8rem) {
+  .story-sidebar.immersive > .director-panel {
+    display: none;
+  }
+}
+
+.story-sidebar > .director-panel {
+  border-top: 0;
+  margin: 0;
+  min-height: 0;
+  padding: 1rem 0 0;
+}
+
+.story-resizer {
+  display: none;
+}
+
+.world-list-actions {
+  margin: 0.5rem 0 1rem;
+}
+
+@media (min-width: 64rem) {
+  .app:has(.story-page) .app-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 0.75rem;
+  }
+
+  .story-page {
+    --rail-right-width: min(
+      var(--rail-right, clamp(16rem, 17vw, 22rem)),
+      calc(100% - 7.5rem)
+    );
+    align-items: stretch;
+    flex: 1 1 auto;
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr) 1.5rem var(--rail-right-width);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  /* State and history give the director rail's space back to the middle
+     column: one full-width column, no resizer, no sidebar. */
+  .story-page-solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .story-main {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .story-main > .card-header,
+  .story-sidebar .card-header {
+    margin: 0;
+    padding-top: 1.5rem;
+  }
+
+  .story-rounds {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0;
+  }
+
+  .story-input {
+    margin: 0 0 1.5rem;
+    padding-top: 1rem;
+  }
+
+  .story-sidebar {
+    display: flex;
+    flex-direction: column;
+    grid-column: 3;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .story-resizer {
+    cursor: col-resize;
+    display: block;
+    grid-column: 2;
+    touch-action: none;
+  }
+
+  .story-resizer::after {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+    content: '';
+    display: block;
+    height: 100%;
+    margin: 0 auto;
+    width: 2px;
+  }
+
+  .story-resizer:hover::after,
+  .story-resizer:focus-visible::after {
+    background: color-mix(in srgb, currentColor 45%, transparent);
+  }
+
+  .story-sidebar > .director-panel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .story-sidebar .director-thread {
+    flex: 1 1 auto;
+    margin-top: 0;
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0;
+  }
+
+  .story-sidebar .director-input {
+    flex: none;
+    margin: 0 0 1.5rem;
+    padding-top: 1rem;
+  }
+}
