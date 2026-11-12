@@ -31,6 +31,19 @@ function App() {
                 worldId={worldId ?? ''}
                 opened={opened}
                 openError={openError}
+                view="story"
+              />
+            }
+          />
+          <Route
+            path="/worlds/:worldId/state"
+            element={
+              <StoryPage
+                key={worldId ?? ''}
+                worldId={worldId ?? ''}
+                opened={opened}
+                openError={openError}
+                view="state"
               />
             }
           />

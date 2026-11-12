@@ -167,6 +167,19 @@ export function AppNav({ worldId, opened }: Props) {
           </span>
           <span className="app-nav-label">世界列表</span>
         </NavLink>
+        {worldId !== null && (
+          <NavLink
+            to={`/worlds/${worldId}/state`}
+            end
+            title="世界状态"
+            className={navItemClassName}
+          >
+            <span className="app-nav-icon" aria-hidden="true">
+              ▤
+            </span>
+            <span className="app-nav-label">世界状态</span>
+          </NavLink>
+        )}
       </div>
 
       <div className="app-nav-footer">

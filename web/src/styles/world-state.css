@@ -1,0 +1,157 @@
+.world-state-view,
+.world-state-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.world-state-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.world-state-header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.world-state-content .card-header h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.world-state-side-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.state-section {
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+}
+
+.state-section > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.state-section .state-tree {
+  margin-top: 0.3rem;
+}
+
+.world-state-body {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.world-state-index,
+.world-state-content {
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.state-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.state-tree ul {
+  border-left: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  list-style: none;
+  margin: 0.15rem 0 0.15rem 0.4rem;
+  padding-left: 0.6rem;
+}
+
+.state-tree summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.external-root-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+.external-root-item {
+  align-items: center;
+  display: flex;
+  gap: 0.4rem;
+  justify-content: space-between;
+}
+
+.external-root-item code {
+  overflow-wrap: anywhere;
+}
+
+.external-root-form {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.external-root-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.state-file {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0.4rem;
+  color: inherit;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.15rem 0.35rem;
+  text-align: left;
+  width: 100%;
+}
+
+.state-file .meta {
+  margin-left: auto;
+}
+
+.state-file code {
+  word-break: break-all;
+}
+
+.state-file:hover code,
+.state-file:focus-visible code {
+  text-decoration: underline;
+}
+
+.state-file.active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.state-file.active code {
+  font-weight: 700;
+}
+
+@media (min-width: 64rem) {
+  .world-state-body {
+    grid-template-columns: clamp(12rem, 26%, 18rem) minmax(0, 1fr);
+  }
+
+  .world-state-index {
+    border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    padding-right: 0.75rem;
+  }
+
+  .world-state-content {
+    padding-left: 0.5rem;
+  }
+}

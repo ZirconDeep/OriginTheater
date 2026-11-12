@@ -5,6 +5,7 @@ import { api, historyErrorMessage, queryKeys, refreshWorld, type Trigger } from 
 import { DirectorPanel } from '../components/DirectorPanel'
 import { ErrorAlert } from '../components/ErrorAlert'
 import { StoryRound } from '../components/StoryRound'
+import { WorldStateView } from '../components/WorldStateView'
 import { useUnmountAbortSignal } from '../hooks/useUnmountAbortSignal'
 import { useRun } from '../hooks/useRun'
 import { useDisplayPrefs } from '../hooks/useDisplayPrefs'
@@ -30,9 +31,10 @@ type Props = {
   worldId: string
   opened: boolean
   openError: string | null
+  view: 'story' | 'state'
 }
 
-export function StoryPage({ worldId, opened, openError }: Props) {
+export function StoryPage({ worldId, opened, openError, view }: Props) {
   const queryClient = useQueryClient()
   const nextSignal = useUnmountAbortSignal()
   const { prefs, update } = useDisplayPrefs(worldId)
@@ -48,7 +50,7 @@ export function StoryPage({ worldId, opened, openError }: Props) {
 
   // The director rail lives on the story view only; state and history are
   // full-width, so they never mount it and never poll the thread.
-  const withRail = true
+  const withRail = view === 'story'
 
   const storyQuery = useQuery({
     queryKey: queryKeys.story(worldId),
@@ -144,7 +146,7 @@ export function StoryPage({ worldId, opened, openError }: Props) {
   const hasRun = runQuery.data !== undefined
 
   useEffect(() => {
-    if (!opened || !hasThread || !hasRun) {
+    if (!opened || !hasThread || !hasRun || view !== 'story') {
       return
     }
     const storyPane = storyRoundsRef.current
@@ -250,7 +252,7 @@ export function StoryPage({ worldId, opened, openError }: Props) {
         syncSource.current = null
       }
     }
-  }, [opened, hasThread, hasRun, worldId])
+  }, [opened, hasThread, hasRun, worldId, view])
 
   if (!opened) {
     return openError ? (
@@ -276,6 +278,12 @@ export function StoryPage({ worldId, opened, openError }: Props) {
     !runQuery.error &&
     pendingChangeSet === null &&
     run.interaction_id == null
+  const playerSelectionBlocked =
+    generating ||
+    pendingChangeSet !== null ||
+    run?.interaction_id != null ||
+    runQuery.isPending ||
+    runQuery.error != null
   const trimmed = playerAction.trim()
   const trigger: Trigger = trimmed
     ? { type: 'player_action', text: trimmed }
@@ -283,7 +291,15 @@ export function StoryPage({ worldId, opened, openError }: Props) {
   const currentTip = story?.world.tip ?? null
 
   let middle: ReactNode
-  if (storyQuery.isPending) {
+  if (view === 'state') {
+    middle = (
+      <WorldStateView
+        worldId={worldId}
+        playerSelectionBlocked={playerSelectionBlocked}
+        stateError={runQuery.error}
+      />
+    )
+  } else if (storyQuery.isPending) {
     middle = (
       <p className="meta" role="status">
         正在加载故事…
