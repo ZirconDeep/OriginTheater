@@ -47,6 +47,18 @@ function App() {
               />
             }
           />
+          <Route
+            path="/worlds/:worldId/history"
+            element={
+              <StoryPage
+                key={worldId ?? ''}
+                worldId={worldId ?? ''}
+                opened={opened}
+                openError={openError}
+                view="history"
+              />
+            }
+          />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

@@ -180,6 +180,19 @@ export function AppNav({ worldId, opened }: Props) {
             <span className="app-nav-label">世界状态</span>
           </NavLink>
         )}
+        {worldId !== null && (
+          <NavLink
+            to={`/worlds/${worldId}/history`}
+            end
+            title="世界历史"
+            className={navItemClassName}
+          >
+            <span className="app-nav-icon" aria-hidden="true">
+              ⟲
+            </span>
+            <span className="app-nav-label">世界历史</span>
+          </NavLink>
+        )}
       </div>
 
       <div className="app-nav-footer">

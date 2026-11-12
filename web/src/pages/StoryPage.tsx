@@ -5,6 +5,7 @@ import { api, historyErrorMessage, queryKeys, refreshWorld, type Trigger } from 
 import { DirectorPanel } from '../components/DirectorPanel'
 import { ErrorAlert } from '../components/ErrorAlert'
 import { StoryRound } from '../components/StoryRound'
+import { WorldHistoryView } from '../components/WorldHistoryView'
 import { WorldStateView } from '../components/WorldStateView'
 import { useUnmountAbortSignal } from '../hooks/useUnmountAbortSignal'
 import { useRun } from '../hooks/useRun'
@@ -31,7 +32,7 @@ type Props = {
   worldId: string
   opened: boolean
   openError: string | null
-  view: 'story' | 'state'
+  view: 'story' | 'state' | 'history'
 }
 
 export function StoryPage({ worldId, opened, openError, view }: Props) {
@@ -291,7 +292,11 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   const currentTip = story?.world.tip ?? null
 
   let middle: ReactNode
-  if (view === 'state') {
+  if (view === 'history') {
+    // The history view reads its own whole-library graph and must not wait on
+    // the story payload.
+    middle = <WorldHistoryView worldId={worldId} />
+  } else if (view === 'state') {
     middle = (
       <WorldStateView
         worldId={worldId}
