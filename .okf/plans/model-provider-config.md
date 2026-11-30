@@ -120,9 +120,26 @@ stale_after: "2027-05-31T00:00:00Z"
 | K11 | 中 | 测试端点（`httpx.MockTransport`） | 成功返回 `ok=true` 与耗时；认证/连接/超时分别映射 `cause` |
 | K12 | 高 | 凭据损坏时应用启动与生成 | 应用照常启动；生成仍 `503 credentials_missing`（沿用 I03） |
 
+# 执行结果（2026-10-21）
+
+四个工作包全部落地，无范围外改动。
+
+- **W1 运行时**：`CredentialsInvalid`、`profile_name_error`、`CredentialsInspection`、`inspect_credentials`、`save_credentials`、`api_key_hint`；`CredentialsFile` 允许空 `profiles` 与 `active=""`，非空 `active` 必须存在；`load_credentials` 对空集合仍抛 `CredentialsMissing`。保存仅做写入前 Pydantic 校验与 `write_text_atomic`（已移除回读校验与旧字节回滚），错误信息只含字段名。
+- **W2 API**：`server/api/settings.py` 的 `GET`/`PUT /api/credentials` 与 `POST /api/credentials/test`；`SettingsRoute` 把框架校验错误清洗为 `{code, message, details: {fields: [{field, message}]}}`，去掉 `input` 等提交值；`server/llm/client.py` 提出模块级 `error_for_status`、`probe_models` 与 `ProbeResult`（探测不抛异常）；`schema.d.ts` 与 `openapi.json` 已重新生成。计划表格中的 `409` 未实现——当前没有并发保存冲突场景（与表格注记一致）。
+- **W3 前端**：`ModelSettingsPage`（列表 + 表单 + 测试结果 + 损坏横幅）、左栏「模型设置」、`/settings/models` 路由、客户端类型与三个方法、`.settings-*` 样式；selection 从数据派生（`undefined` = 首次自动选 active，`null` = 新建），避免在 effect 内 setState；新建的第一个 profile 自动成为 active，之后保存不改 `active`；删除 active 后 `active=""` 并在确认文案里说明不会自动切换；密钥框只持有明文草稿，保存成功即清空。
+- **W4 测试与文档**：`server/tests/test_settings_api.py` 27 个用例覆盖 K01–K12 与 W1 的回滚、末四位；README「模型凭据」改为界面优先、手改文件仍可用。
+
+验证：
+
+- `uv run pytest -q` → 475 passed, 3 skipped；`uv run ruff check server` → 全绿。
+- `npm --prefix web run lint` 与 `npm --prefix web run build` 全绿。
+- 浏览器冒烟（临时数据根 + 端口 8799，未触碰真实 `data/`）：空白数据根显示「尚未配置」横幅；新建并保存后顶部显示「正在使用：…」、列表标「使用中」、密钥占位符显示末四位；对不可达端点的「测试连接」给出「无法连接」与 `connection` 分类；再保存第二个配置时 `active` 不变；删除非 active 只减列表；删除 active 后 `active=""`、页面回到「尚未配置」；响应与服务日志均无密钥原文。
+
+未覆盖：验收第 1 条的「保存后直接生成」只验证到凭据可被严格读取（K02/K03），未用真实模型跑一次生成；验收第 3 条的非法 JSON 修复由 K08 覆盖，未在浏览器里单独造损坏文件。
+
 # 风险与开放问题
 
-- **无认证的边界**：`LocalGuardMiddleware` 已提供 Host/Origin 防护——所有 API 请求要求回环 `Host`，非安全方法要求同源 `Origin`，无 `Origin` 的非浏览器客户端放行，`/api/health` 豁免。启动随机 token 未做（同源校验已拦浏览器向量，非浏览器本地客户端无需 token）。该中间件不是用户认证，本机任意进程仍可调用 API；见 Open Questions 的已定稿项。
+- **无认证的边界**：`LocalGuardMiddleware` 已提供 Host/Origin 防护——所有 API 请求要求回环 `Host`，非安全方法要求同源 `Origin`，无 `Origin` 的非浏览器客户端放行，`/api/health` 豁免。启动随机 token 未做（同源校验已拦浏览器向量，非浏览器本地客户端无需 token）。该中间件不是用户认证，本机任意进程仍可调用 API；见 [Open Questions](/open-questions.md) 的已定稿项。
 - **明文落盘**：保持现有 `data/credentials.json` 形态；系统密钥环与加密留 Post-MVP。
 - **`/models` 探测不是所有兼容端点都实现**（例如部分自建网关），结果只作提示，不作为保存门槛。
 - **启动补齐无跨进程锁**：`ensure_default_credentials` 的读-改-写在单进程（服务只绑 `127.0.0.1`、`create_app` 先于任何请求）下安全；不支持多进程共享同一数据根，两个进程同时启动可能互相覆盖对方的补齐写入。

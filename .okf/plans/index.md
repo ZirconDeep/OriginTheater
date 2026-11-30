@@ -1,23 +1,23 @@
 # Plans
 
 - [MVP Stages](mvp-stages.md) - 分阶段 MVP 规划与逐阶段模块功能细分；M0–M4 构成 MVP。
-- [Development Roadmap](roadmap.md) - MVP 阶段路线与后续方向性规划。
-- [M0 走通脊柱](m0-spine.md) - M0 的目录布局、实现约束、精简范围与实现流程设计；假生成替代模型。
+- [Development Roadmap](roadmap.md) - MVP 已定稿后的方向性路线。
+- [M0 走通脊柱](m0-spine.md) - M0 的目录布局、实现约束、精简范围、实现流程与执行结果；假生成替代模型。
 - [M0 详细测试方案](m0-test-definition.md) - M0 世界包、Git 事务、运行指针和重启迁移的风险驱动测试定义。
-- [M1 核心叙事闭环](m1-core-loop.md) - M1 的交互记录模型、原生 `write`/`edit` 工具调用生成、模式规则、数据模型与定稿决策 M1-D1–D13。
+- [M1 核心叙事闭环](m1-core-loop.md) - M1 的交互记录模型（一次已结束的用户操作一个节点、AI 记录进行中暂存）、原生 `write`/`edit` 工具调用生成、模式规则、数据模型与定稿决策 M1-D1–D13、实现波次与执行结果。
 - [M1 详细测试方案](m1-test-definition.md) - M1 核心叙事闭环的风险驱动测试定义——提交粒度、工作区暂存与恢复、工具调用映射、效果事务、模式门禁与凭据边界。
-- [M1.5 导演对话](director-chat.md) - 创作模式对话线程、输出分类、推进与导演消息端点设计；以 v3 `change_set` 为方案载体，决策 DC-D1–DC-D9。
-- [M2 世界状态与角色更新](m2-world-updates.md) - 世界更新设计：导演对话中不写正文的变更集，玩家可选、target 按内容推导，保留 delete、概念/实体识别、基态校验、世界树与玩家指针。
-- [M2 详细测试方案](m2-test-definition.md) - M2 风险驱动验收定义——导演变更集、delete/合并、基态哈希、脏工作区、可选玩家、只读世界树与 v3-only reader。
-- [M3 统一历史](m3-history.md) - M3 的节点列表与剧情轮分组、回退、分支、线路切换与垃圾回收设计；决策 M3-D1–M3-D8、数据模型、模块要点、工作包与验收。
-- [M3 详细测试方案](m3-test-definition.md) - M3 统一历史的风险驱动测试定义——节点列表与轮分组、回退一致恢复、分支与切换、GC 与救回、冲突门禁、复制迁移（A–G 组用例设计）。
-- [输入级重置与编辑重发](input-checkpoints.md) - v3 事件模型下的「编辑并重发」设计：重置到该交互之前，再按原入口重发文本；不新增输入级回退/分支。
-- [M3.5 模型提供商配置](model-provider-config.md) - 应用内模型 profile 的增删改、active 切换、保存校验与连通性测试设计；决策 MC-D1–MC-D9、API 契约、界面布局、工作包与测试矩阵。
-- [M3.5 增强：自动获取模型列表](model-list-discovery.md) - 从提供商 `/models` 自动填充模型名的设计：保存后自动获取 + 手动刷新，保留手填与保存兜底，决策 MD-D1–MD-D9 与测试矩阵。
-- [生成层重做：编码 agent 式工具循环](generation-agent-loop.md) - 多步原生工具调用循环与多次变更集设计：决策 AL-D1–AL-D17、事件 v3、取消与门禁、`RunState` 与前端，不设步数上限、不做 v2 兼容层。
-- [流式执行：模型输出边生成边返回，页面轮询运行状态](streaming-execution.md) - `ModelClient.stream()` SSE 增量汇合、运行句柄流式快照与页面轮询设计。
-- [M4 自由提示词树](m4-prompt-tree.md) - 单 JSON 预设、固定两槽位组、`{{path:}}` 与内置变量、挂树预算、系统层保留、预览端点与 react-arborist 树编辑器设计；决策 PT-D1–PT-D12。
-- [M4 详细测试方案](m4-test-definition.md) - M4 提示词树的风险驱动测试定义——预设存取与校验、树展开、变量解析与静默删除、挂树预算、系统层保留、记录与生效、预览与界面行为（A–I 组）。
-- [节点身份与历史推导](node-identity.md) - 用提交末尾单行 `Interaction-Id` 建立提交与交互的关联设计，删除节点展示元数据与逐行归属反推。
-- [交互序号与提交主题](interaction-numbering.md) - 交互创建时在 `user` 事件记录轮内序号、界面显示序号及统一提交主题格式设计。
-- [历史推导模块拆分](history-split.md) - 删除 `server/world/history.py` 单体与事件转发 façade，拆为 `events/`、`log_state.py`、`attribution.py`、`views.py` 的重构设计。
+- [M1.5 导演对话](director-chat.md) - 创作模式对话线程、输出分类、推进与导演消息端点；当前以 v3 `change_set` 为方案载体，旧 `chat`/`proposal` 字段仅作历史；决策 DC-D1–DC-D9（2026-10-01 取消待审批期间的修订替换）。
+- [M2 世界状态与角色更新](m2-world-updates.md) - 当前 v3 语义：世界更新是导演对话中不写正文的变更集，玩家可选、target 按内容推导；保留 delete、概念/实体识别、基态校验、世界树与玩家指针，附明确标注的历史设计。
+- [M2 详细测试方案](m2-test-definition.md) - M2 当前 v3 风险驱动验收——导演变更集、delete/合并、基态哈希、脏工作区、可选玩家、只读世界树与 v3-only reader；旧结构化世界更新矩阵已 superseded。
+- [M3 统一历史](m3-history.md) - M3 的节点列表与剧情轮分组、回退、分支、线路切换与垃圾回收；决策 M3-D1–M3-D8、数据模型、模块要点、工作包与验收（2026-10-13 定稿，2026-10-14 实现完成）。
+- [M3 详细测试方案](m3-test-definition.md) - M3 统一历史的风险驱动测试定义——节点列表与轮分组、回退一致恢复、分支与切换、GC 与救回、冲突门禁、复制迁移（已落地为 A–G 组测试；2026-10-14 规格复审增补 18 用例并落地，三处歧义定稿）。
+- [输入级重置与编辑重发](input-checkpoints.md) - 当前 v3 事件模型：在节点引入的 `user` 事件上提供「编辑并重发」——重置到该交互之前，再按原入口重发文本；不新增输入级回退/分支。结构化 `world_update` 任务已删除，导演输入由模型重新决策；旧版本行忽略。
+- [M3.5 模型提供商配置](model-provider-config.md) - 在应用内完成模型 profile 的增删改、active 切换、保存校验与连通性测试；决策 MC-D1–MC-D9、API 契约、界面布局、工作包与测试矩阵（2026-10-21 起草并实现完成）。
+- [M3.5 增强：自动获取模型列表](model-list-discovery.md) - 从提供商 `/models` 自动填充模型名，保留手填与保存兜底；对照 SillyTavern、Cline、Claude Code、Codex、OpenCode、Aider 的发现方式，决策 MD-D1–MD-D9、API 契约、缓存与测试矩阵（2026-10-21 定稿并实现：保存后自动获取 + 手动刷新，输入框 + 完整列表，不自动选中）。
+- [生成层重做：编码 agent 式工具循环](generation-agent-loop.md) - 把生成从「一次模型调用提交一个待审批方案」改为「多步原生工具调用循环 + 多次变更集」——模型通过 OpenAI 兼容的 `tools`/`tool_calls` 读取/列举世界状态、逐轮提交一组修改，无工具调用时结束；每次变更集单独批准并立即应用，整轮只提交一个节点；决策 AL-D1–AL-D17（含粘性取消、`AppOwned` 哈希判定、未闭合交互定轮号、终止事件关闭待批准；交互级 scope 已于 2026-11-08 删除，见 D30）、事件 v3（`user`/`model_reply`/`tool_call`/`tool_result`/`change_set`/`approved`/`rejected`/`failed`/`assistant`）、取消与门禁、`RunState` 与前端；不设步数上限；不做 v2 兼容层（旧行由读取层忽略）；框架取舍为继续自研、不引入 LangChain 等运行时（2026-11-03 定稿、实现完成并接受三轮子代理评审，先于 M4）。
+- [流式执行：模型输出边生成边返回，页面轮询运行状态](streaming-execution.md) - 生成期间显示正文、思考与工具状态：`ModelClient.stream()` 解析 SSE 增量并汇合为唯一 `ModelReply`（仅明确拒绝流式或返回完整 JSON 时降级一次非流式，产生增量后不重试）；运行句柄持有正在流出的内容，`GET …/run` 一并返回它们与世界版本号，页面生成中每 200 毫秒、空闲每 4 秒轮询，版本号变化时整体重取该世界的查询；取消/中断保留已显示正文（`failed.text/reasoning`），未完成的工具只在实时块里；思考与工具结果默认折叠但显示最新片段。
+- [M4 自由提示词树](m4-prompt-tree.md) - 单 JSON 预设承载不限层数的树形提示词：固定两槽位组（系统提示/数据注入，引擎管消息[2]起）+ 入口适用性 + 启用位 + 挂树节点预算；`{{path:}}` 与内置变量、坏引用静默删除（数据源缺失走空态）；系统层保留工具规则段与本次输入行；预览端点（字符计数+警示）与 react-arborist 可折叠树（同级重排/跨组重挂、空分组合法、无输入中自动补全）+ 节点编辑弹窗与预览区；决策 PT-D1–PT-D12（2026-11-10 定稿并经 ponytail ultra 评审修正；2026-11-11 W1–W5 实现完成、逐包评审、API 冒烟）。
+- [M4 详细测试方案](m4-test-definition.md) - M4 提示词树的风险驱动测试定义——预设存取与校验、树展开、变量解析与静默删除、挂树预算、系统层保留、记录与生效、预览、默认预设等价性与界面行为（A–I 组；规格驱动；执行状态已回填：W1–W5 对应用例全部落地）。
+- [节点身份与历史推导](node-identity.md) - 用提交末尾单行 `Interaction-Id` 建立提交与交互的关联，删除节点展示元数据与逐行归属反推；不兼容旧实现；经三路子代理评审修订并实现。stable。
+- [交互序号与提交主题](interaction-numbering.md) - 交互创建时在 `user` 事件记录轮内序号；导演界面标题与每个交互块都显示该序号；提交主题统一为轮号、交互序号、用户输入摘要（仅作记录）。经三路子代理评审后实现。stable。
+- [历史推导模块拆分](history-split.md) - 删除 `server/world/history.py` 单体与事件转发 façade：拆为现有的 `events/` 加 `log_state.py` / `attribution.py` / `views.py`，更新全部生产/测试导入；不改行为。经三路子代理评审修订并实现；stable。

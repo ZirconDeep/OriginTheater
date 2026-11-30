@@ -59,7 +59,7 @@ stale_after: "2027-06-30T00:00:00Z"
 
 ## AL-D4 取消是循环的硬前置，流式继续后置
 
-没有取消，循环一旦卡在长响应或无效调用上就无法退出，所以取消先做。取消记为 `failed(phase="cancelled")`，**不新增事件类型**。
+没有取消，循环一旦卡在长响应或无效调用上就无法退出，所以取消先做。取消记为 `failed(phase="cancelled")`，**不新增事件类型**。（2026-11-30：流式已交付，设计见 D33；本节标题保留历史表述。）
 
 ## AL-D5 原生工具调用的客户端契约
 
@@ -244,7 +244,7 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 
 **一个已知窗口**：若变更集已应用到工作区、但 `approved` 尚未落盘时进程退出，该变更集之后**无法再批准**（`before_sha256` 已不匹配，approve 返回 `409 stale`），只能取消或拒绝来结算——已应用内容留在工作区由作者处理。世界不会因此卡死，但「继续」在这个窗口里不可用。
 
-**读取成本**：`status_snapshot` 按 `(路径, 大小, mtime)` 缓存每一轮的解析结果，应用自身 append 后显式失效。因此 `GET …/run` 的轮询只重解析「正在被追加的那一轮」，而不是整个书库（避免每次轮询重读整个书库）。
+**读取成本**：`status_snapshot` 按 `(路径, 大小, mtime)` 缓存每一轮的解析结果，应用自身 append 后显式失效。因此 `GET …/run` 的轮询只重解析「正在被追加的那一轮」，而不是整个书库（实测 40 轮 / 1600 事件时从 ~10 ms 降到 ~2.5 ms，且只重读一轮）。
 
 **测试覆盖的崩溃点**：应用完成但未写 `approved`、写了 `approved` 但未提交、提交完成但内存未清理。
 
@@ -273,11 +273,47 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 - `useHistoryGate` 按 `busy` / `pending_change_set` 区分「生成中」「等待批准」；
 - `DirectorPanel`：工具轨迹按事件顺序内联在交互流程中（一次调用一行、可展开看结果），调用与结果按步号与调用 id 配对（提供方每条回复重新签发 id，单看 id 会跨步串扰），不做末尾汇总；变更集卡片带逐文件 diff 与「批准并继续 / 拒绝」；取消按钮在运行、待批准两种状态下都可用；
 
+# 代码落点（实际）
+
+| 文件 | 改动 |
+| --- | --- |
+| `server/llm/tools.py` | `ReadOp`/`ListOp`/`WriteOp`/`EditOp`/`DeleteOp`（各带 `call_id`）、`NativeCall`/`CallFailure`/`ParsedPlan`、五个工具的 schema（`TOOL_DEFS`）、路径归一化、`plan_from_calls`（不可用调用转 `CallFailure`） |
+| `server/llm/client.py` | `ModelReply(raw, text, calls)`、`chat(messages, *, tools=...)`、`tool_calls` 校验、把归咎工具能力的 4xx 归类为「不支持原生工具调用」 |
+| `server/llm/prompts.py` | 工具规则素材 `_TOOL_RULES`（只讲规则、不含语法）、`change_set_message`（带标签的变更集反馈）、标签中立化 |
+| `server/engine/` | `interaction.py`：`_Request` + `_LoopState`（现 `Request` / `LoopState`）；`generation.py`：while 循环、入口、`_resume_request`；`tool_calls.py`：工具执行；`messages.py`：`_result_message`（活循环与重放共用的工具消息）与重放；`runs.py`：粘性取消与取消竞速；`model_call.py`：模型调用；`staging.py`：暂存与应用；`terminal.py`：终止与提交；`assembly.py`：装配与重放 |
+| `server/engine/approval.py` | `require_pending`、`stale`、`applied_so_far`、`render`（`target` 按内容计算） |
+| `server/world/events/` | v3 事件与构造器、常量、`AppOwned`、`ordered_events` 与读取缓存 |
+| `server/world/{log_state,attribution,views}.py` | 状态与已应用净效果、节点归属、对话/轮流/历史图 |
+| `server/world/effects.py` | `apply_change_set`（应用不提交，返回新 `AppOwned`）、`finalize_interaction`（终止提交）、哈希豁免 |
+| `server/world/commit.py` | `app_owned_state`、`workspace_dirty`、`finalize`、`Operation(applied, require, claim)` |
+| `server/world/files/` | `apply_one`/`finalize`、`contained_dir`、`tool_read`/`tool_list` |
+| `server/interface/flow.py` | 输入入口的准入判定、approve/reject/cancel、`current` 组装 `RunState` |
+| `server/api/runs.py` | 新增（取代 `proposals.py`）：生成、决策、取消、`run` |
+| `server/api/schemas.py` | `RunStateResponse`、`ChangeSetPayload`、`ApproveResponse`、`RejectResponse`、`CancelResponse`、`FailurePayload.phase` |
+| `server/api/director.py` | 线程映射：工具折叠、变更集 |
+
+# 测试矩阵（实际）
+
+| 组 | 覆盖 |
+| --- | --- |
+| 工具调用映射 | 五个工具各映射为对应操作、同轮先读后写、路径归一化（`/`、`./x`、尾随斜杠、反斜杠）、不可用调用回灌 `ok=false`（未知工具、缺参数、`..`）、`list(".")` 与尾随斜杠、路径逃逸、8.3 短名/盘符、读按行分页（起始行、行数）、变更集反馈框架的标签中立化（含大小写） |
+| 循环 | 读→写→批准→读回→再写→终止；写→删→写；同轮读写；无工具调用三分支；净效果为空不进批准态；60 轮无预算截断 |
+| 变更集 | 单轮多写折叠；净效果与 `world/files/ops.py`、`world/effects.py` 语义一致；批准即应用不提交；拒绝即结束；两组变更集分别批准仍只产生一个节点 |
+| 续行与重放 | 批准后续行时重放消息序列与活循环完全一致（assistant、`role:"tool"` 与变更集反馈）；重放带真实工具名；重复的调用 id 跨步不串扰 |
+| 取消与失败 | 生成中取消；**取消与回复同批就绪**；**spawn 后立即取消不丢失**；等待中取消；已应用内容随失败节点提交；手改后仍可结算；取消后可开启新交互 |
+| 门禁 | 脏工作区拒绝新交互；哈希不符拒绝批准（409 `workspace_dirty`）；`pending`/`interrupted` 阻断 |
+| 节点 | 一次交互多组变更集只产生一个 commit；终止事件提交包含全部事件与已应用内容；主题正确 |
+| 兼容 | v2 行被忽略、不报错（旧世界打开不崩） |
+
+# 工作包（已执行）
+
+W0 版本化构造器 → W1 工具 schema 与文件工具 → W2 `AppOwned` + 变更集应用 + 终止提交 → W3 循环引擎 → W4 重放 → W5 取消 → W6 API 与前端 → W7 全量验证。
+
 # 不做
 
 - 提问工具（提问走回复文字并结束本轮，AL-D8）；
 - 引入 Agent 框架（见下节）；
-- 流式输出（设计见 [流式执行](streaming-execution.md)）；
+- ~~流式输出~~；
 - v2 事件兼容层（旧行忽略，不迁移）；
 - 工具级权限弹窗（批准只发生在变更集粒度）；
 - 递归目录列举、批量读取、grep 类检索、代码执行；
@@ -295,4 +331,4 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 
 **翻转条件**：① 接入 MCP；② 出现真正的多 agent 编排；③ 多用户、多机或需要审计级 tracing。
 
-关联：[M1 核心叙事闭环](/plans/m1-core-loop.md)、[MVP Stages](/plans/mvp-stages.md)、[输入级重置与编辑重发](/plans/input-checkpoints.md)、[Key Decisions](/decisions/key-decisions.md)、Glossary、Module Relationships。
+关联：[M1 核心叙事闭环](/plans/m1-core-loop.md)、[MVP Stages](/plans/mvp-stages.md)、[输入级重置与编辑重发](/plans/input-checkpoints.md)、[Key Decisions](/decisions/key-decisions.md)、[Glossary](/glossary.md)、[Module Relationships](/architecture/module-relationships.md)。

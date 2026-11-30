@@ -64,4 +64,10 @@ round-02 #4
 - API：`server/api/schemas.py`、`server/api/director.py`、`server/engine/approval.py`
 - 前端：`web/src/lib/directorThread.ts`、`web/src/lib/toolTrail.ts`、`web/src/components/DirectorPanel.tsx`、`web/src/index.css`、生成的 `web/src/api/schema.d.ts`
 
-关联：[节点身份与历史推导](/plans/node-identity.md)、生成层重做、[Key Decisions](/decisions/key-decisions.md)。
+# 结果
+
+已实现。`user` 事件写入 `interaction_no`（构造器与校验都必填正整数；缺字段的旧 v3 事件不读取，旧世界直接删除，不迁移、不重算），`Staging.stage_user` 在世界锁内按当前轮已有最大号 +1 分配；`DirectorEventPayload` 透传 `user` 序号，导演栏标题显示 `#<round> · 第<N>次交互`，每个交互块显示 `第<N>次交互`（pending-only 同理由 `ChangeSetPayload` 取已存值）。提交主题统一为 `round-XX #N · 用户输入摘要`（无输入时 `round-XX #N`），动作主题与 `Operation.kind` 一并删除；摘要折叠空白、截断 24 码点、加省略号。旧世界的提交与日志不作兼容（直接删除）；`Interaction-Id` trailer 与节点归属不变。
+
+未改：实时块的瞬态条目不单列序号；它仍是临时层，持久化 user 事件到达后标题/交互块显示存储序号。
+
+关联：[节点身份与历史推导](/plans/node-identity.md)、[生成层重做](/plans/generation-agent-loop.md)、[Key Decisions](/decisions/key-decisions.md)。

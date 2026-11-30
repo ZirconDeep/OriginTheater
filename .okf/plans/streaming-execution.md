@@ -25,7 +25,7 @@ status: stable
 # 方案取舍
 
 - **A. 只轮询**（选定）：`GET …/run` 一并返回运行状态、世界版本号与正在流出的内容；页面生成中每 200 毫秒、空闲每 4 秒问一次，版本号变了就整体重取该世界的查询。每次回答都是完整快照，没有重连、重放与缺口检测。
-- **B. 独立推送通道 + HTTP 权威 + 轮询兜底**：通道同时推增量内容与「什么变了」的通知，两套事件词汇、话题表与三套刷新机制并存，重连与慢消费者还要单独处理。
+- **B. SSE 通道 + HTTP 权威 + 轮询兜底**：通道同时推增量内容与「什么变了」的通知，两套事件词汇、话题表与三套刷新机制并存，重连与慢消费者还要单独处理。
 - **C. WebSocket mux**：只有单向推送需求，复杂度与收益不匹配。否。
 
 评审后收敛的边界：
@@ -92,8 +92,18 @@ StreamDelta(kind: "text" | "reasoning" | "tool" | "done",
 | 服务重启 | 版本号的进程代号变化，页面整体重取 |
 | 非流式模型 | `live` 没有正文增量，工具状态照常 |
 
+# 验证与已知限制
+
+后端 `pytest`、`ruff check` 与改动文件的格式检查通过。前端 `oxlint`、单元测试、`tsc` 类型检查与 `vite build` 通过。
+
+已知限制：
+
+- 正文每 200 毫秒一块出现，不是逐字。
+- 轮询成本随日志大小增长；状态快照已按日志版本缓存，线程读取走解析缓存。
+- 服务退出的 5 秒宽限原为常开的实时流而设，现在没有常驻连接，后续可重新评估。
+
 # 重新评估触发条件
 
 需要毫秒级更新、消息量很大、多人同时在线，或经高延迟网络远程使用时，再引入只在生成期间存在的推送通道，轮询继续兜底。
 
-关联：[生成层重做（工具循环）](/plans/generation-agent-loop.md)、[Key Decisions](/decisions/key-decisions.md) D33、Technical Stack、Module Relationships。
+关联：[生成层重做（工具循环）](/plans/generation-agent-loop.md)、[Key Decisions](/decisions/key-decisions.md) D33、[Technical Stack](/architecture/technical-stack.md)、[Module Relationships](/architecture/module-relationships.md)。

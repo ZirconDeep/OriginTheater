@@ -44,4 +44,8 @@ stale_after: "2027-06-15T00:00:00Z"
 - 后端全量 `pytest`、`ruff check .`；前端跑 `oxlint`、`vite build`、`node --test`（无功能改动，仅回归）。
 - 需同步的当前语义/源码说明至少包括：`.okf/architecture/module-relationships.md`（删除 history façade 说法）、`.okf/open-questions.md`、`.okf/plans/{interaction-numbering,m3-history,generation-agent-loop,node-identity,m4-prompt-tree,plugin-system}.md` 中写 `history` 模块/函数的现行描述；`events/__init__.py`、`events/interactions.py`、`world/effects.py` 的旧 docstring；本计划页加入 `.okf/plans/index.md`。
 
-关联：[节点身份与历史推导](/plans/node-identity.md)、[交互序号与提交主题](/plans/interaction-numbering.md)、Module Relationships。
+# 结果
+
+已实现：`events/` 接收事件词汇与 `ordered_events`（移至 `reader.py`），新增 `server/world/log_state.py`、`attribution.py`、`views.py`，删除 `server/world/history.py` 与全部历史转发/私有 `_round_events_cached` 别名；全仓 38 个调用文件改为 `events`/`log_state`/`attribution`/`views` 导入。补齐 `log_state._open_from`、`approved_change_sets` 与 `views._interaction_status` 的直接单测（边界守护测试随插件阶段加入）。
+
+关联：[节点身份与历史推导](/plans/node-identity.md)、[交互序号与提交主题](/plans/interaction-numbering.md)、[Module Relationships](/architecture/module-relationships.md)。

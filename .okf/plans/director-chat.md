@@ -138,4 +138,35 @@ stale_after: "2027-03-15T00:00:00Z"
 - 线程范围（工作轮/待审批轮/最近有效轮）为首版口径；跨轮完整浏览与回退归 M3。
 - 提示词遵循依赖模型；工具调用映射校验与 warning/失败留痕兜底（同 M1）。
 
-关联：[MVP Stages](/plans/mvp-stages.md)、[M1 核心叙事闭环](/plans/m1-core-loop.md)、[M1 详细测试方案](/plans/m1-test-definition.md)、[Key Decisions](/decisions/key-decisions.md)、Open Questions、World Bundle Structure、Glossary。
+# 执行结果（2026-09-29）
+
+按用户要求把 W1–W5 一起实现（后端、前端、测试与 OKF 同步落地）。实际交付：
+
+- W1 `world/history.py`：新增 `chat` 记录（`chat_record`、必填字段校验）与 `read_conversation`/`chat_turns` 线程读取；提案推导与状态快照只看四类生命周期记录（`latest_record`/`status_snapshot`），`chat` 对提案状态透明。
+- W2 `llm/tools.py`：工具 schema 与调用映射，回复文字作为说明文字来源；`llm/prompts.py` 新增 `chat-v1` 模板与 `chat_messages`（待审批方案全文、预算分片、对话切片、超预算报错）；移除 `modify-v2` 与 `modify_messages`。
+- W3 `engine/generation.py`：新增 `GenerationRunner.chat` 与输出分类（无写调用=chat 记录；有写调用+待审批=修订 `based_on`；有写调用无待审批=新一轮 `导演消息`）；对话失败与方案校验失败写入 `chat`（含 error），待审批保持；`interface/flow.py` 新增 `chat_message`/`messages`、移除 `modify`；新增 `api/director.py`（`POST/GET /worlds/{id}/director/messages`），移除 `modify` 端点与 `ModifyRequest`；新路径加入轮询访问日志降噪；OpenAPI 与前端类型重新生成。
+- W4 `web`：`DirectorPanel` 改为对话线程（用户/AI 气泡、内联方案卡片含批准/拒绝与展示配置、生成中占位、自动滚动；沉浸模式只读显示线程并禁用输入框）；导演交互按剧情轮分块（每轮一个边框块 + `第 N 轮` 标题、`data-round` 锚点，块内条目以分隔线与类型标签区分、不再单独分框）；桌面下页面不整体滚动，剧情面板与导演面板各自内部滚动（剧情输入框与导演输入框分别钉在底部），双栏按轮双向同步滚动（仅当对应块不可见时对齐，窄屏或侧栏关闭时停用）；`StoryPage` 轮询并失效对话查询；`client.ts` 新增 `directorMessages`/`sendMessage`、移除 `modify`。
+- W5 测试：当时新增导演对话契约套件，并把 modify 相关既有用例迁移为对话路径；该套件后来删除。当前覆盖为 `test_api_runs.py`、`test_engine_loop.py`、`test_edit_input.py`、`test_world_history.py` 与 `test_llm.py`。
+- 输入保留显示：剧情轮展示其来源输入——`RoundPayload.trigger` 由 `history.round_trigger` 取该轮最近一次批准记录所引用 proposal 的 `input`（玩家行动/继续推进/导演指令/修订要求，M0 轮为空）；导演线程的方案条目与待审批卡片同样显示输入。用户输入与 AI 内容分框呈现：剧情轮内用户输入与 AI 正文各自单独成框（用户框带左侧强调线，正文框为浅底色），导演线程的用户消息与输入标注同为输入框样式，AI 回复与方案内容留在轮框内。
+
+> 落地时序说明：本节 W2/W3 中的“移除 `modify` / `modify_messages` / `ModifyRequest`”晚于对话路径落地——M1.5 只新增对话路径，`modify` 相关代码保留到 M2/M3 的对齐改动才移除。
+
+验证：`uv run pytest -q` 275 通过 / 3 跳过、`uv run ruff check server`、`npm --prefix web run lint` 与 `npm --prefix web run build` 全部通过。未做真实模型手工验收（对话路径的模型行为按 M1 的观察指标处理）。
+
+# 决策（DC-D1 – DC-D9）
+
+- **DC-D1 每次发言一个节点**：用户每条导演消息 = 一次用户操作；纯回复与失败各恰好一个 commit；AI 提交方案时先写入工作区暂存，随批准/拒绝与决策合并为一个 commit（不单独成节点）。纯问答也落盘（修订 M1-D1 的“纯问答不产生节点”）。
+- **DC-D2 写入仅创作模式**：导演对话的写入（发消息）只在创作模式提供；沉浸模式仍显示导演交互记录（只读）并禁用输入框，推进仍走剧情页，具体修改必须先切换创作模式（FR-2.9、D3）。
+- **DC-D3 统一入口（2026-10-01 修订）**：删除独立“修改意见”框与 `modify` 端点；推进（无待审批）由对话中的方案输出产生；待审批期间的修订替换已取消——有待审批时全面阻断（不能发消息与生成），只能批准或拒绝，调整走拒绝后重新发起生成；`based_on`/候选链不再产生。
+- **DC-D4 引擎按输出分类**：有写调用=方案、无写调用=对话；用户不预选“讨论/推进/修改”。
+- **DC-D5 提案状态透明**：提案推导只看 `proposal`/`approved`/`rejected`/`failed`；`chat` 不结束待审批。
+- **DC-D6 对话失败留痕**：模型失败、空回复、方案校验失败都写 `chat`（含 `error`/`warnings`），不用 `failed`，待审批保持。
+- **DC-D7 记录归属**：有待审批写入待审批轮，否则写入工作轮。
+- **DC-D8 并发沿用**：对话与生成共用单世界 in-flight 门禁与轮询；生成中禁止新对话、决策与切换。
+- **DC-D9 流式后置**：沿用 M1-D13；模型接口沿用 M1-D3 的原生工具调用。（2026-11-03 修订：取消由 D26 落地——生成改为多步工具循环；流式仍后置。）
+
+# 后续修订（2026-10-01）
+
+待审批方案改为**严格决策点，并全面阻断继续**：有待审批时不能发消息、不能生成（推进/重新生成/对话/维护一律要求无待审批），只能批准或拒绝；发消息返回 `409 conflict(reason="pending")`。取消修订替换（连同 M1-D12）：调整方案的方式是拒绝后重新发起生成（推进或重新生成，可在触发文本写导演指令）。同时取消「提交方案时不写说明」的限制：AI 可先写说明文字再发起写调用，说明存入 `proposal.output.text` 随卡片展示、不参与校验（D20）。实现层改动（`based_on`、候选链与 `input.type=instruction` 不再产生；`chat-v1` 去掉替换段与不写说明的限制；待审批门禁与前端禁用提示；测试迁移）**已落地**，本页上方交互模型、DC-D3 与测试契约按此修订理解。
+
+关联：[MVP Stages](/plans/mvp-stages.md)、[M1 核心叙事闭环](/plans/m1-core-loop.md)、[M1 详细测试方案](/plans/m1-test-definition.md)、[Key Decisions](/decisions/key-decisions.md)、[Open Questions](/open-questions.md)、[World Bundle Structure](/conventions/world-bundle-structure.md)、[Glossary](/glossary.md)。

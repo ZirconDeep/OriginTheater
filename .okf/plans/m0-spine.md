@@ -138,10 +138,22 @@ world/
 
 - 每轮 `director.jsonl` 的事件类型与字段集合：建议首事件 `round_started`（`at`、`trigger`、`generator: "stub"`、`prompt_preset: null`）加 `narrative_written`，字段保持可扩展。
 
+# 执行结果（2026-09-24）
+
+- 全部工作包落地；评审（含全量复评）发现的问题已修复。
+- 2026-09-29 日志回填：日志系统在 M0 起始阶段就位（`logging_setup.py`、`data/logs/`、访问日志中间件与 `main.create()` 配置），其余模块与 M1 各功能分别补齐自己模块的日志，测试与 lint 通过。日志实现见 [Technical Stack](/architecture/technical-stack.md) 的 Logging 一节。
+- 复评修复要点：advance 只暂存本轮目录并拒绝索引中预先暂存的改动、ref 必须指向 commit 对象、失败回滚恢复原 HEAD、OpenAPI 补全统一错误响应、前端开启 strict TypeScript 与错误归一化。
+- 实现顺序：runtime 与 API 工厂先于 dev 脚本与 README，避免出现悬空引用（`server.main` 尚未存在）。
+- 计划外新增的小模块：`server/runtime/fs.py`（原子写）、`server/world/errors.py`、`server/world/world_file.py`、`server/engine/locks.py`、`server/engine/session.py`、`scripts/export_openapi.py`。
+- 测试基座使用 `httpx` 与 FastAPI `TestClient`；类型生成用 `npx openapi-typescript@7.13.0`（其 peer 范围早于 Vite 模板的 TypeScript 6）。
+- 恢复阶梯按 dulwich 实际能力调整为：HEAD ref → 最新有效分支 → 提交图 tip（dulwich 不写 reflog，且提交时间只有秒级精度）。
+- 验收全部通过：后端全量测试（含端到端脊柱）、`uv run origintheater` 真实进程重启恢复、SPA 深链 200、复制数据根可用。
+- 待确认项仅剩 `director.jsonl` 的正式事件字段集合（M1 与方案状态机一起定稿）。
+
 # 风险
 
 - dulwich 为同步库，需统一线程池封装，避免阻塞事件循环；1.2.15 实测默认分支为 `master`、`porcelain.reset` 的 mode 参数为字符串，实现以锁定版本为准。
 - SPA fallback 与 `/api` 路由匹配顺序需在 app 工厂显式约束。
 - Windows 下 `data/` 路径与长路径需在 W3 验证。
 
-关联：[MVP Stages](/plans/mvp-stages.md)、[Roadmap](/plans/roadmap.md)、Technical Stack、Module Relationships、World Bundle Structure、[Key Decisions](/decisions/key-decisions.md)、Open Questions。
+关联：[MVP Stages](/plans/mvp-stages.md)、[Roadmap](/plans/roadmap.md)、[Technical Stack](/architecture/technical-stack.md)、[Module Relationships](/architecture/module-relationships.md)、[World Bundle Structure](/conventions/world-bundle-structure.md)、[Key Decisions](/decisions/key-decisions.md)、[Open Questions](/open-questions.md)。

@@ -136,3 +136,21 @@ stale_after: "2027-04-30T00:00:00Z"
 # 不在本文件定义
 
 合并/三方合并/rebase/cherry-pick、自动 GC 与定时回收、外部编辑监听与自动合并（M5）、提示词树（M4）、SSE 流式、摘要与历史压缩、交互级节点创建规则（M1 已定稿）。（2026-11-03：取消由 D26 的 R2 阶段落地。）
+
+# 执行状态
+
+当前覆盖为 `server/tests/test_world_nodes.py`、`test_history_flow.py`、`test_history_api.py` 与 `test_edit_input.py`。2026-10-14 的原始契约套件后来删除。
+
+| 组 | 当前覆盖位置 | 说明 |
+|---|---|---|
+| A 节点与分组 | `test_world_nodes.py`、`test_history_api.py`、`test_node_link.py` | graph/分支点、节点列表与 lines、整库节点、交互归属与非法/重复 trailer |
+| B 回退 | `test_history_flow.py`、`test_history_api.py`、`test_world_nodes.py` | tip/离线/未知目标、门禁、指针、三者一致恢复、续写与 ref 不动 |
+| C 分支 | `test_history_flow.py`、`test_history_api.py`、`test_world_nodes.py` | 创建/重名/非法名/未知目标、两线独立、切回、复制内可用、分支点 |
+| D 切换线路 | `test_history_flow.py`、`test_history_api.py` | 重建与缺失、workspace 指针持久、模式与玩家不随线路 |
+| E 清理 | `test_world_nodes.py`、`test_history_flow.py`、`test_history_api.py` | unreachable/损坏对象、保留线路不回收、执行回收、可达性不计 reflog |
+| F 门禁 | `test_history_flow.py`、`test_history_api.py` | generating/pending/dirty、生成绑定原节点、跨线不串 |
+| G 契约、迁移与输入锚点 | `test_history_api.py`、`test_history_flow.py`、`test_world_nodes.py`、`test_edit_input.py` | 复制后历史一致、错误 details.reason、非法名/未知节点无副作用、编辑重发 |
+
+规格复审用例（A06、B11–B16、C09–C11、D07、E08–E09、F07–F08、G09–G12）仍由上述当前套件覆盖；。清理门禁在 `test_history_flow.py`，输入级锚点在 `test_edit_input.py`。
+
+分支名保留设备名修复：`server/world/git.py` 的 `branch_name_error` 拒绝 Windows 保留设备名（`CON`/`NUL`/`COM1`/`LPT9`/`con.txt` 等），由 `test_world_nodes.py` 与 `test_history_api.py` 锁定。

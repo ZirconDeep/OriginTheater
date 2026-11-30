@@ -154,4 +154,21 @@ stale_after: "2027-05-31T00:00:00Z"
 | M4-I04 高 | 损坏预设打开页面 | 顶部诊断横幅；可编辑保存覆盖修复 |
 | M4-I05 中 | 未打开世界直接进入提示词页 | 页面可用；预览需先选世界；世界选择器默认空或提示选择 |
 
+# 执行状态
+
+W1–W5 已落地（2026-11-11）。
+
+- **A 组**：`server/tests/test_presets.py`（种子/损坏抛 `PresetInvalid`/原子性/id 保留/null 往返/UTF-8 损坏/schema 版本/格式化无关哈希/哨兵；已移除保存后回读与旧字节回滚）+ `test_prompts_api.py`（A01 缺失不落盘、A02/A09 null 往返、A03 重复与枚举 422、A05 省略 id 保留、A10 损坏修复含默认内容视图）。
+- **A/G 组回归**：全新数据根的默认视图必须有效且不落盘——GET 与预览均将内置默认视为有效，预览仍报告未选世界的数据诊断；损坏的文件预览直接返回 422（不再对照默认展开、已移除 `preset_valid`），原损坏字节不被改写。GET 返回的内置默认节点可直接用于单节点预览，多次读取的默认标识稳定，各调用方拿到互不影响的副本。对应 `test_presets.py`、`test_prompts_api.py`。
+- **B 组**：`test_prompt_tree.py`（前序与同级序、入口过滤、递归禁用、叶禁用、空展开仍含系统层、B09 预览==请求前两条由引擎测试与预览端点共享数据源保证）。
+- **C 组**：`test_prompt_tree.py`（path 全文/不二次展开/禁止前缀大小写不敏感/规范化、7 变量与空态、静默删除、空节点跳过、summary 拒绝、双诊断、配对断言）+ API 层坏引用原因断言。
+- **D 组**：`test_prompt_tree.py`（叶/分组/嵌套预算、total/null、字面计入、player 失败〔叶/总/嵌套/带空格变体〕、玩家适配截断不失败、chat.recent 装填存活〔含兄弟占用场景〕、同变量双作用域）。
+- **E 组**：`test_prompt_tree.py`（工具规则段只含规则、advance/chat 输入行、尾部恒在末尾）+ `test_llm.py` 迁移用例（E06 保留段成分）。
+- **F 组**：`test_engine_loop.py`（F01/F02 preset_id 与哈希跨交互稳定、F04 交互中换预设不影响进行中消息；F06 由既有 resume 用例覆盖、哈希记当前值）。
+- **G 组**：`test_prompts_api.py`（G01 展开+节点统计、G02 chat×世界数据段一致、G04 未选世界 no_data 诊断、G05 纯只读、G07 404、G08 入口缺省；G06 警示在 expand 单测与页面渲染）。
+- **H 组**：`test_llm.py` 迁移用例（默认预设逐段子串对照 advance/chat×空态/玩家 raw/`delete` 规则/无提问工具；H06 偏差：`== 2` 玩家重复断言、树序先到先得、空态统一由迁移用例覆盖；④⑤⑥偏差以行为差异存在，逐字节快照未单列）。
+- **I 组**：API 侧冒烟通过（保存/预览/损坏修复/静默删除）。
+
+未覆盖项：H06 ④⑤（chat.recent 装填边界与 chat 人格措辞差异）无显式快照断言。
+
 关联：[M4 自由提示词树](/plans/m4-prompt-tree.md)、[MVP Stages](/plans/mvp-stages.md)、[Key Decisions](/decisions/key-decisions.md) D31。

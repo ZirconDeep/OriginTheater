@@ -42,11 +42,11 @@ stale_after: "2027-03-15T00:00:00Z"
 
 ## D9 本地 Web 单进程与已定技术栈
 
-逻辑上分前后端，生产环境单进程同源托管 SPA 与 API，开发期前后端分进程。后端 Python FastAPI，Git 通过 dulwich 封装在单一薄模块 `server/world/git.py` 后，前端 React + Vite，分发采用 uv 驱动 bootstrap 并预构建 SPA。模型凭据和运行时状态不进 world 目录。详见 Technical Stack。
+逻辑上分前后端，生产环境单进程同源托管 SPA 与 API，开发期前后端分进程。后端 Python FastAPI，Git 通过 dulwich 封装在单一薄模块 `server/world/git.py` 后，前端 React + Vite，分发采用 uv 驱动 bootstrap 并预构建 SPA。模型凭据和运行时状态不进 world 目录。详见 [Technical Stack](/architecture/technical-stack.md)。
 
 ## D10 项目持久知识以 OKF 为唯一来源
 
-仓库的持久项目知识只维护 `.okf/`，需求、设计与外部调研不另存副本。旧本地源材料只是本地私有、不跟踪的输入，不属于项目知识。需求与设计的语义由计划页与决策承载，外部对照的结论收在产品定位与外部对照；FR/NFR 编号作为历史引用保留在相关概念里。裁定：本地 `narrative-director/` 的四份文档在逐节核对覆盖后移除（需求与设计已被本 bundle 覆盖且开始漂移，两份分析报告是唯一不在 bundle 里的内容，其结论先并入 bundle 再删目录）。
+仓库的持久项目知识只维护 `.okf/`，需求、设计与外部调研不另存副本。旧本地源材料只是本地私有、不跟踪的输入，不属于项目知识。需求与设计的语义由计划页与决策承载，外部对照的结论收在[产品定位与外部对照](/architecture/external-comparison.md)；FR/NFR 编号作为历史引用保留在相关概念里。裁定：本地 `narrative-director/` 的四份文档在逐节核对覆盖后移除（需求与设计已被本 bundle 覆盖且开始漂移，两份分析报告是唯一不在 bundle 里的内容，其结论先并入 bundle 再删目录）。
 
 ## D11 仓库布局与运行数据目录
 
@@ -54,15 +54,15 @@ stale_after: "2027-03-15T00:00:00Z"
 
 ## D12 提示词预设为全局配置
 
-提示词预设为全局配置，存放在 world 之外的 `data/prompts/`，所有模式共用。它不属于世界状态树，不进入 world Git 仓库，编辑提示词不产生叙事节点。世界迁移不携带提示词预设，改为在每轮 `director.jsonl` 记录预设标识与哈希以便检测不一致；提示词预设的导出与导入留 Post-MVP。详见 Open Questions。
+提示词预设为全局配置，存放在 world 之外的 `data/prompts/`，所有模式共用。它不属于世界状态树，不进入 world Git 仓库，编辑提示词不产生叙事节点。世界迁移不携带提示词预设，改为在每轮 `director.jsonl` 记录预设标识与哈希以便检测不一致；提示词预设的导出与导入留 Post-MVP。详见 [Open Questions](/open-questions.md)。
 
 ## D13 世界目录与剧情轮布局
 
-世界目录取消独立 `director/`；概念由 Markdown frontmatter 解析识别，`characters/`、`lore/` 与 `lore/events/` 只是推荐组织路径，不决定概念类型；剧情轮使用 `plot/round-XX/`，剧情正文与导演交互记录同轮存放（`narrative.md`、append-only `director.jsonl`），`director.jsonl` 为该轮完整交互记录（含用户输入与模型输出原文）；不设独立轮元数据文件，交互级回退即回退到对应交互节点。正文与导演记录不强制 Markdown，按内容类型选择 Markdown、JSON、JSONL 等结构化格式。详见 World Bundle Structure 与 [M1 核心叙事闭环](/plans/m1-core-loop.md)。
+世界目录取消独立 `director/`；概念由 Markdown frontmatter 解析识别，`characters/`、`lore/` 与 `lore/events/` 只是推荐组织路径，不决定概念类型；剧情轮使用 `plot/round-XX/`，剧情正文与导演交互记录同轮存放（`narrative.md`、append-only `director.jsonl`），`director.jsonl` 为该轮完整交互记录（含用户输入与模型输出原文）；不设独立轮元数据文件，交互级回退即回退到对应交互节点。正文与导演记录不强制 Markdown，按内容类型选择 Markdown、JSON、JSONL 等结构化格式。详见 [World Bundle Structure](/conventions/world-bundle-structure.md) 与 [M1 核心叙事闭环](/plans/m1-core-loop.md)。
 
 ## D14 世界身份文件
 
-世界根目录的 `world.json` 由程序维护并随世界提交进 Git，字段 `{schema_version, id, name, created_at}`；`id` 为创建时生成的 uuid4，不随目录改名或迁移变化，`name` 可编辑，`index.md` 保持纯导航。世界目录名由创建时的名称 slug 与 uuid4 前 8 位组成，不随世界改名变化。缺少或非法 `world.json` 的目录不视为世界。不设独立 `history/` 目录，Git 本身即叙事历史；节点不再有展示元数据，交互节点只在 commit 消息末尾带一行 `Interaction-Id: <32 位小写 hex>`，事件用自带的 `interaction_id` 找到节点。详见 World Bundle Structure。
+世界根目录的 `world.json` 由程序维护并随世界提交进 Git，字段 `{schema_version, id, name, created_at}`；`id` 为创建时生成的 uuid4，不随目录改名或迁移变化，`name` 可编辑，`index.md` 保持纯导航。世界目录名由创建时的名称 slug 与 uuid4 前 8 位组成，不随世界改名变化。缺少或非法 `world.json` 的目录不视为世界。不设独立 `history/` 目录，Git 本身即叙事历史；节点不再有展示元数据，交互节点只在 commit 消息末尾带一行 `Interaction-Id: <32 位小写 hex>`，事件用自带的 `interaction_id` 找到节点。详见 [World Bundle Structure](/conventions/world-bundle-structure.md)。
 
 ## D15 M1 生成与记录模型
 
@@ -70,7 +70,7 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 
 ## D16 日志系统
 
-日志使用 Python 标准库 `logging`，在 M0 起始随 app 工厂引入（`server/logging_setup.py`）：控制台（stderr）加 `data/logs/origintheater.log` 轮转文件（5 MB × 3），级别由 `ORIGINTHEATER_LOG_LEVEL` 覆盖，默认 INFO；`configure_logging()` 幂等，uvicorn 的 logger 归一到同一格式；只有真实入口 `server.main:create` 打开文件句柄，测试与一次性工具不写文件，避免临时数据根上的句柄泄漏。日志放在数据根下以便随 `data/` 复制迁移；各实现提交补齐其模块日志（创建/打开世界、Git 提交与线路恢复、生成生命周期与失败、工具调用映射与效果提交、批准/拒绝/模式切换、API 访问），密钥与凭据永不进入日志、错误详情或记录。详见 [M0 走通脊柱](/plans/m0-spine.md) 与 Technical Stack。
+日志使用 Python 标准库 `logging`，在 M0 起始随 app 工厂引入（`server/logging_setup.py`）：控制台（stderr）加 `data/logs/origintheater.log` 轮转文件（5 MB × 3），级别由 `ORIGINTHEATER_LOG_LEVEL` 覆盖，默认 INFO；`configure_logging()` 幂等，uvicorn 的 logger 归一到同一格式；只有真实入口 `server.main:create` 打开文件句柄，测试与一次性工具不写文件，避免临时数据根上的句柄泄漏。日志放在数据根下以便随 `data/` 复制迁移；各实现提交补齐其模块日志（创建/打开世界、Git 提交与线路恢复、生成生命周期与失败、工具调用映射与效果提交、批准/拒绝/模式切换、API 访问），密钥与凭据永不进入日志、错误详情或记录。详见 [M0 走通脊柱](/plans/m0-spine.md) 与 [Technical Stack](/architecture/technical-stack.md)。
 
 ## D17 导演对话（M1.5）
 
@@ -90,7 +90,7 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 
 ## D21 统一历史的回退/分支/GC（M3，2026-10-13）
 
-节点 = Git commit，节点列表沿第一父链；不再有 category/轮号/动作展示元数据。交互节点在 commit 消息末尾带一行 `Interaction-Id: <32 位小写 hex>`；当前线路的 `interaction_nodes` 读这行建立 `interaction_id → sha`，事件按自己的 `interaction_id` 归属。非法、缺失、同一提交多行或同一 ID 跨多个提交都不归属，不保留旧格式回退。**历史操作（回退/分支/切换/GC）不产生叙事节点、不写 `director.jsonl`**——Git ref 变化即事实源（FR-6.10 裁定）。回退 = 当前线 ref 移动到目标节点 + 工作区全量重建，其后节点从当前线不再可见、保留至 GC；目标 = tip 返回 `422`；回退到含未裁决 `proposal` 的节点忠实恢复该待审批状态（2026-11-03 起：v3 的待批准属于未提交工作区状态，已提交节点不含未裁决变更集；v2 行整体忽略，不再恢复旧 `proposal`，见 D26）。分支从目标节点创建并切换，命名按 Git ref 规则、重名 `409 branch_exists`；目标扩展到对象库任意 commit（含 GC 明细中的不可达 commit，用于回收前救回）。切换线路全量重建工作区；模式与玩家指针按世界保存、不随线路（玩家悬空自然视为未指定）。历史操作门禁（用户裁定）：生成中 `409 generating`、**有待审批 `409 pending`（全部禁止，保持严格决策点）**、脏工作区 `409 workspace_dirty` 并复用 M2-D10 手改恢复。GC（用户裁定：提供入口与详细信息）：显式预览（不可达对象统计与不可达 commit 明细）与执行（dulwich `garbage_collect(prune=True)`），可达性不计 reflog（`include_reflogs=False`）以保证回退后对象可回收；明细 commit 可先「保留为线路」再回收；不做自动 GC。历史视图：左导航项「世界历史」，中间栏为满宽单栏整库世代树点线图（自上而下、SVG 贝塞尔连线、支持平移与缩放），点击节点打开弹卡查看详情与执行回退/分支（剧情记录与导演记录下方仍保留内联小图标按钮，不设模态对话框），界面文案全中文无英文缩写（「GC」称「清理」）；对 FR-1.2 的字面归属记偏离，同 2026-10-08 世界状态处理。轮级回退为节点级回退的界面便利（FR-6.9）。详见 [M3 统一历史](/plans/m3-history.md)。
+节点 = Git commit，节点列表沿第一父链；不再有 category/轮号/动作展示元数据。交互节点在 commit 消息末尾带一行 `Interaction-Id: <32 位小写 hex>`；当前线路的 `interaction_nodes` 读这行建立 `interaction_id → sha`，事件按自己的 `interaction_id` 归属。非法、缺失、同一提交多行或同一 ID 跨多个提交都不归属，不保留旧格式回退。**历史操作（回退/分支/切换/GC）不产生叙事节点、不写 `director.jsonl`**——Git ref 变化即事实源（FR-6.10 裁定）。回退 = 当前线 ref 移动到目标节点 + 工作区全量重建，其后节点从当前线不再可见、保留至 GC；目标 = tip 返回 `422`；回退到含未裁决 `proposal` 的节点忠实恢复该待审批状态（2026-11-03 起：v3 的待批准属于未提交工作区状态，已提交节点不含未裁决变更集；v2 行整体忽略，不再恢复旧 `proposal`，见 D26）。分支从目标节点创建并切换，命名按 Git ref 规则、重名 `409 branch_exists`；目标扩展到对象库任意 commit（含 GC 明细中的不可达 commit，用于回收前救回）。切换线路全量重建工作区；模式与玩家指针按世界保存、不随线路（玩家悬空自然视为未指定）。历史操作门禁（用户裁定）：生成中 `409 generating`、**有待审批 `409 pending`（全部禁止，保持严格决策点）**、脏工作区 `409 workspace_dirty` 并复用 M2-D10 手改恢复。GC（用户裁定：提供入口与详细信息）：显式预览（不可达对象统计与不可达 commit 明细）与执行（dulwich `garbage_collect(prune=True)`），可达性不计 reflog（`include_reflogs=False`）以保证回退后对象可回收；明细 commit 可先「保留为线路」再回收；不做自动 GC。历史视图（用户裁定，2026-11-13 修订）：左导航项「世界历史」，中间栏为满宽单栏整库世代树点线图（自上而下、SVG 贝塞尔连线、支持平移与缩放），点击节点打开弹卡查看详情与执行回退/分支（剧情记录与导演记录下方仍保留内联小图标按钮，不设模态对话框），界面文案全中文无英文缩写（「GC」称「清理」）；对 FR-1.2 的字面归属记偏离，同 2026-10-08 世界状态处理。轮级回退为节点级回退的界面便利（FR-6.9）。详见 [M3 统一历史](/plans/m3-history.md)。
 
 ## D22 节点粒度与工作区暂存
 
@@ -98,11 +98,11 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 
 ## D23 模型提供商配置在界面完成（M3.5，2026-10-21）
 
-模型提供商配置从「手改 `data/credentials.json`」升级为界面能力：左栏「模型设置」（`/settings/models`），**全局作用域、不按世界**（凭据文件本身是全局的）。文件与 `schema_version: 1` 不变，保存为全量替换 + `write_text_atomic`。读端点 `GET /credentials` **始终 200** 并带 `valid`/`error`——凭据文件缺失或损坏是页面要修复的状态，不是 503 错误；生成路径仍严格读取并返回 `credentials_missing`（两套语义并存）。`PUT` 的 `api_key` 缺省 = 仅在归一化 `base_url` 与已存同名配置一致时保留已存密钥（变更 `base_url` 须重新填写新密钥或显式传 `""`，否则返回 422）、`""` = 清除、非空 = 替换；任何响应/错误/日志都不含密钥原文，仅回末四位提示（长度 < 8 时为 `****`）。连通性测试为 `GET {base_url}/models`（可测未保存草稿），返回复用 `ModelError` 分类的 `cause` 与耗时，失败不阻断保存。保存即时生效、不设生成中/待审批门禁（已启动的生成持有启动时的 profile），且不触碰世界、不产生叙事节点。允许空 `profiles` 与 `active=""` 表示「尚未配置」；`active` 非空时必须存在。删除当前使用的 profile 时 `active` 置空、不自动切换，生成返回 `credentials_missing`。不做 Anthropic 协议、每世界不同模型、密钥加密/系统密钥环、自定义请求参数与认证。该阶段插入 M4 之前，不改变 MVP 完成定义（M0–M4），但作为 M5「可交付给非开发者」的前置。详见 M3.5 模型提供商配置。实施状态：已完成（2026-10-21），端点、页面与契约测试均已落地。
+模型提供商配置从「手改 `data/credentials.json`」升级为界面能力：左栏「模型设置」（`/settings/models`），**全局作用域、不按世界**（凭据文件本身是全局的）。文件与 `schema_version: 1` 不变，保存为全量替换 + `write_text_atomic`。读端点 `GET /credentials` **始终 200** 并带 `valid`/`error`——凭据文件缺失或损坏是页面要修复的状态，不是 503 错误；生成路径仍严格读取并返回 `credentials_missing`（两套语义并存）。`PUT` 的 `api_key` 缺省 = 仅在归一化 `base_url` 与已存同名配置一致时保留已存密钥（变更 `base_url` 须重新填写新密钥或显式传 `""`，否则返回 422）、`""` = 清除、非空 = 替换；任何响应/错误/日志都不含密钥原文，仅回末四位提示（长度 < 8 时为 `****`）。连通性测试为 `GET {base_url}/models`（可测未保存草稿），返回复用 `ModelError` 分类的 `cause` 与耗时，失败不阻断保存。保存即时生效、不设生成中/待审批门禁（已启动的生成持有启动时的 profile），且不触碰世界、不产生叙事节点。允许空 `profiles` 与 `active=""` 表示「尚未配置」；`active` 非空时必须存在。删除当前使用的 profile 时 `active` 置空、不自动切换，生成返回 `credentials_missing`。不做 Anthropic 协议、每世界不同模型、密钥加密/系统密钥环、自定义请求参数与认证。该阶段插入 M4 之前，不改变 MVP 完成定义（M0–M4），但作为 M5「可交付给非开发者」的前置。详见 [M3.5 模型提供商配置](/plans/model-provider-config.md)。实施状态：已完成（2026-10-21），端点、页面与契约测试均已落地。
 
 ## D24 模型发现只作辅助，保存与手填始终可用（M3.5 增强，2026-10-21）
 
-模型名不再要求用户凭记忆手填，但**发现不是约束**：新增独立 `POST /api/credentials/models`，请求不要求 `model`；`name` 可选，`api_key` 缺省且命名了已存 profile 时仅在归一化 `base_url` 一致时复用其密钥（变更 `base_url` 须传新密钥或 `""`，否则返回 422），`api_key=""` 明确不带密钥，非空值只用于本次探测；`base_url` 复用保存时的校验。响应始终 HTTP 200（请求体校验失败才 422），带 `ok`、耗时、上游状态、`cause`、消息与完整 `models`；按标准 OpenAI `{"data":[{"id":str}]}` 解析，去空、去重、不区分大小写排序，不按数量截断；正文超过 2 MiB 或单 ID 超过 512 字符按协议失败/丢弃，不做部分返回。触发时机限定为**保存成功后自动一次**与**用户手动获取**；打开或切换已保存配置不自动请求，保存失败不触发。自动请求只带 `name` 与新保存的 `base_url`，由服务端复用刚保存的密钥，避免把密钥发到未保存地址。界面用输入框 + 可展开的模型列表框展示完整列表（点击输入框、聚焦或点右侧箭头展开），当前值不在列表中仍可保存；只有点击列表项才替换当前值，不自动选中第一个，空模型也保持空。获取失败不改变保存与生成路径，自动失败用弱提示、手动失败可醒目，但都不阻断保存。列表只存在前端会话内存（按 profile + 归一化地址缓存，保存/删除时失效），不写入 `credentials.json`，`schema_version` 仍为 1。详见 M3.5 增强：自动获取模型列表。实施状态：已完成（2026-10-21）。
+模型名不再要求用户凭记忆手填，但**发现不是约束**：新增独立 `POST /api/credentials/models`，请求不要求 `model`；`name` 可选，`api_key` 缺省且命名了已存 profile 时仅在归一化 `base_url` 一致时复用其密钥（变更 `base_url` 须传新密钥或 `""`，否则返回 422），`api_key=""` 明确不带密钥，非空值只用于本次探测；`base_url` 复用保存时的校验。响应始终 HTTP 200（请求体校验失败才 422），带 `ok`、耗时、上游状态、`cause`、消息与完整 `models`；按标准 OpenAI `{"data":[{"id":str}]}` 解析，去空、去重、不区分大小写排序，不按数量截断；正文超过 2 MiB 或单 ID 超过 512 字符按协议失败/丢弃，不做部分返回。触发时机限定为**保存成功后自动一次**与**用户手动获取**；打开或切换已保存配置不自动请求，保存失败不触发。自动请求只带 `name` 与新保存的 `base_url`，由服务端复用刚保存的密钥，避免把密钥发到未保存地址。界面用输入框 + 可展开的模型列表框展示完整列表（点击输入框、聚焦或点右侧箭头展开），当前值不在列表中仍可保存；只有点击列表项才替换当前值，不自动选中第一个，空模型也保持空。获取失败不改变保存与生成路径，自动失败用弱提示、手动失败可醒目，但都不阻断保存。列表只存在前端会话内存（按 profile + 归一化地址缓存，保存/删除时失效），不写入 `credentials.json`，`schema_version` 仍为 1。详见 [M3.5 增强：自动获取模型列表](/plans/model-list-discovery.md)。实施状态：已完成（2026-10-21）。
 
 
 ## D25 用户输入与 AI 输出是独立事件（v2，2026-10-22）
@@ -137,11 +137,11 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 
 **前端**。`GET …/run` 用 `busy`、`cancelling`、`phase`、`step`、`pending_change_set` 取代 `generating` 与单一 `pending`；轮询由 `run.busy` 驱动；变更集卡片显示逐文件 diff 与批准/拒绝；工具轨迹按事件顺序内联显示（一次调用一行、可展开看结果），不做末尾汇总；取消按钮在运行、待批准两种状态下都可用。「生成结束」不再等价于 `busy` 由真变假。
 
-**顺序**：R2 先于 M4。M4 的提示词树并入新的装配点，工具规则段由系统层追加且不可被预设删除；「AI 受控读取世界状态」从 M4 的「不做」与 Post-MVP 中移除。详见 生成层重做：编码 agent 式工具循环。（同日修订：初稿的「累积为单 `proposal`、`max_steps` 兜底」已被上述变更集模型取代。）
+**顺序**：R2 先于 M4。M4 的提示词树并入新的装配点，工具规则段由系统层追加且不可被预设删除；「AI 受控读取世界状态」从 M4 的「不做」与 Post-MVP 中移除。详见 [生成层重做：编码 agent 式工具循环](/plans/generation-agent-loop.md)。（同日修订：初稿的「累积为单 `proposal`、`max_steps` 兜底」已被上述变更集模型取代。）
 
 **实现前评审修订（2026-11-03，同日）**。评审发现 12 处会让规格无法落地的缺口：①取消改为安全点收尾，写盘临界区（应用事务、append、提交）不可中断；②应用自有脏路径改为 `AppOwned(log, paths→期望哈希)`，豁免必须过哈希校验，且「脏路径 ∩ 提交路径」的检查先扣掉它；③v3 的待批准要求同交互没有更晚终止事件，取消等待态不补 `rejected`；④「首条 user」定义为没有 `in_reply_to` 的那条，`input_nodes` 只登记它，`round_entries` 状态看最后一条生命周期事件、正文标记认含 narrative 的批准；⑤新交互的轮号在准入时决定，有未闭合交互时不接受新输入；⑥事件构造器版本化；⑦scope/target 升为交互级，剧情/世界更新入口冻结，导演对话由第一组变更集冻结；⑧零净效果不产生变更集；⑨重放只重建消息、不重跑文件操作，`change_set.files[].content` 是唯一事实源；⑩被拒绝的写调用逐条留下 `tool_result(ok=false)` 与原因；⑪交互开始拿到锁后立即 append 首条 `user`，`applied_workspace().log` 按未闭合交互判定；⑫删除批准幂等分支，已裁决返回 404 `reason="change_set"`。另定：批准返回 202、拒绝返回 200、`status_snapshot` 返回 `RunStatus`、`list` 跳过隐藏项、不做隐式上下文裁剪。
 
-**实现阶段评审修订（2026-11-03，同日）**。设计评审需关注五处边界：①取消在写盘区被丢弃（creative 下挂起即返回，信号永远读不到）——改为粘性取消 + 挂起前与竞速后各再查一次；②非 chat 入口的变更集不做 scope 校验，批准时抛裸 `ValueError` 变 500 且永久 pending——改为暂存前校验并把 `ValueError` 映射成 409 `invalid_change_set`；③已应用路径被手改后 cancel 会 500 并留下不可解除的 `interrupted`——取消改为「哈希不符也结算，但不声称该内容」；④无进展的重复输出会无限循环——加无进展守卫；⑤`_replay` 失真（工具名丢失、写入类 tool_result 被额外注入、变更集 id 全同名）——按 `call_id` 关联工具名、只重放读/列结果、活循环与重放共用变更集 id 计数。**数据层复评**又修了六处：①`applied_so_far` 误用 `APPROVED.event_id` 匹配变更集（应为 `in_reply_to`），导致 reject/cancel 丢掉已批准内容并 500——相关性收进 `history.applied_net_effect` 单一实现；②`verify_applied=False` 仍以整轮目录为提交路径，会把手改扫进节点——改为只提交日志，并要求此时 `applied=()`；③`cancel` 遇外来脏路径会 500 并留下不可解除的 `interrupted`——改为只提交日志，staged 索引映射成 409；④两个未闭合交互抛 `WorldCorrupt` 使世界永久不可用——改为「驱动最新一段，其余作为 abandoned 由取消端点一并结算」；⑤非 UTF-8 的 `.md` 让 `/tree`、生成与 `tool_read` 抛 `UnicodeDecodeError`——读取改为按缺失处理；⑥`status_snapshot` 每次全量重扫与 800 ms 轮询不匹配——加按 `(路径, 大小, mtime)` 的逐轮解析缓存，应用自身 append 后显式失效。同时确认**不做 v2 兼容层**：旧 v2 行由读取层忽略，`proposal` 概念与相关模块删除。
+**实现阶段评审修订（2026-11-03，同日）**。实现完成后由两个子代理复评，补了五处真实缺陷：①取消在写盘区被丢弃（creative 下挂起即返回，信号永远读不到）——改为粘性取消 + 挂起前与竞速后各再查一次；②非 chat 入口的变更集不做 scope 校验，批准时抛裸 `ValueError` 变 500 且永久 pending——改为暂存前校验并把 `ValueError` 映射成 409 `invalid_change_set`；③已应用路径被手改后 cancel 会 500 并留下不可解除的 `interrupted`——取消改为「哈希不符也结算，但不声称该内容」；④无进展的重复输出会无限循环——加无进展守卫；⑤`_replay` 失真（工具名丢失、写入类 tool_result 被额外注入、变更集 id 全同名）——按 `call_id` 关联工具名、只重放读/列结果、活循环与重放共用变更集 id 计数。**数据层复评**又修了六处：①`applied_so_far` 误用 `APPROVED.event_id` 匹配变更集（应为 `in_reply_to`），导致 reject/cancel 丢掉已批准内容并 500——相关性收进 `history.applied_net_effect` 单一实现；②`verify_applied=False` 仍以整轮目录为提交路径，会把手改扫进节点——改为只提交日志，并要求此时 `applied=()`；③`cancel` 遇外来脏路径会 500 并留下不可解除的 `interrupted`——改为只提交日志，staged 索引映射成 409；④两个未闭合交互抛 `WorldCorrupt` 使世界永久不可用——改为「驱动最新一段，其余作为 abandoned 由取消端点一并结算」；⑤非 UTF-8 的 `.md` 让 `/tree`、生成与 `tool_read` 抛 `UnicodeDecodeError`——读取改为按缺失处理；⑥`status_snapshot` 每次全量重扫与 800 ms 轮询不匹配——加按 `(路径, 大小, mtime)` 的逐轮解析缓存，应用自身 append 后显式失效。同时确认**不做 v2 兼容层**：旧 v2 行由读取层忽略，`proposal` 概念与相关模块删除。
 
 **框架取舍**（同日评审）：继续自研，不引入 LangChain / LangGraph / Pydantic AI / OpenAI Agents SDK / LlamaIndex Workflows。框架只覆盖约 160 行循环骨架，而「一次交互一个 Git 节点、`before_sha256` 基线、日志为唯一事实源、应用自有脏路径、逐事件幂等」五项它们都不提供；接入还要写 240–540 行适配层，并把状态所有权交给框架，与「不建运行时存储」冲突。只吸收其显式状态机（原设计称 `LoopPhase` 转移表，现由 `Request` / `LoopState` 承载）与逐事件幂等键。翻转条件：接 MCP、出现多 agent 编排、或多用户/审计级 tracing。
 
@@ -165,9 +165,9 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 - **预算**：挂在树节点上——任意层级节点可携带 `budget` 约束其**子树渲染产出**（叶 = 展开后文本，分组 = 后代产出之和，判定递归、子先生效父管聚合总和）；顶层 `total_budget`（默认 16000、允许 null = 不限）只约束 user 组**可变部分**（不含系统层追加的输入行）；system 组不受总预算；节点 `budget` 缺省不限。`{{player}}` 从不截断（超作用域请求失败）；其余截断带标记；源内装填算法保留（节点/总预算只做外层上限）。默认预设不设节点预算（树序先到先得，靠预览字符计数对账）。
 - **系统层保留内容**：工具规则段（系统消息末尾，只有规则、没有语法——五个工具经 API 的 `tools` 声明）与本次输入行（用户消息末尾）由展开器强制追加，预设不可删改；其余系统消息与数据段完全由预设决定。
 - **存储与生效**：校验 → 原子写；仅文件缺失时种子默认预设（三处共用内置常量）；`schema_version != 1` 按损坏；损坏时 `GET /api/prompts` 仍返回 `valid=false` + 默认草稿供设置页修复，但生成与预览直接报错拒绝、不再静默回退默认；保存即时生效、不设门禁、不产生叙事节点。`model_reply.prompt` 记录 `{preset_id, preset_hash}`——哈希对预设 JSON 规范化字节计算（跨交互稳定的预设指纹）；resume 重展开记当前哈希。
-- **预览与编辑器**：`POST /api/prompts/preview`（世界 × 入口，含未解析诊断与各消息/节点字符计数、超阈值警示，不产生节点不写状态）；世界上下文独立配置（预览面板自带世界选择器，默认当前世界）；编辑器为「系统提示」「数据注入」两棵可折叠的 react-arborist 树 + 节点编辑弹窗 + 预览区：点击节点在弹窗中修改名称、入口、预算、启用与文本，支持拖拽同级重排与跨组重挂；分组允许为空（空 `children` 渲染为空，保存不因空分组失败），结构校验归后端（422 按字段提示），前端只校验总预算为合法数值；不做输入中自动补全，只做变量校验与置灰 + 世界树点选插入。
+- **预览与编辑器**：`POST /api/prompts/preview`（世界 × 入口，含未解析诊断与各消息/节点字符计数、超阈值警示，不产生节点不写状态）；世界上下文独立配置（预览面板自带世界选择器，默认当前世界）；编辑器为「系统提示」「数据注入」两棵可折叠的 react-arborist 树 + 节点编辑弹窗 + 预览区：点击节点在弹窗中修改名称、入口、预算、启用与文本，支持拖拽同级重排与跨组重挂（2026-11-11 交付修订，取代初稿的按钮排序与右栏双页签布局）；分组允许为空（空 `children` 渲染为空，保存不因空分组失败），结构校验归后端（422 按字段提示），前端只校验总预算为合法数值；不做输入中自动补全，只做变量校验与置灰 + 世界树点选插入。
 
-详见 M4 自由提示词树。
+详见 [M4 自由提示词树](/plans/m4-prompt-tree.md)。
 
 ## D30 取消交互级 scope/target；玩家角色改为可选（2026-11-08）
 
@@ -185,7 +185,7 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 
 生成循环只通过 OpenAI 兼容的原生 `tools` / `tool_calls` 与模型对话，这是唯一的通道（随 D26 的工具循环定稿）：
 
-- **五个工具**：`read` / `list` / `write` / `edit` / `delete`，以 JSON schema 随每次请求声明，由 `plan_from_calls` 映射为类型化操作（`ReadOp` / `ListOp` / `WriteOp` / `EditOp` / `DeleteOp`，各带提供方的调用 id）。变更集折叠、批准、`before_sha256`、取消与节点语义与工具如何表达无关，完全不变。工具语义表、路径归一化与执行顺序见 生成层重做 的「工具、限制与安全」。
+- **五个工具**：`read` / `list` / `write` / `edit` / `delete`，以 JSON schema 随每次请求声明，由 `plan_from_calls` 映射为类型化操作（`ReadOp` / `ListOp` / `WriteOp` / `EditOp` / `DeleteOp`，各带提供方的调用 id）。变更集折叠、批准、`before_sha256`、取消与节点语义与工具如何表达无关，完全不变。工具语义表、路径归一化与执行顺序见 [生成层重做](/plans/generation-agent-loop.md) 的「工具、限制与安全」。
 - **每个调用恰好一条结果**：不可用的调用（未知工具、参数无法使用、路径带 `..` 或在世界外）回灌 `role:"tool"`、`ok=false` 与原因，循环继续，不让整次回复失败。内置工具的结果逐字节回灌（模型读到什么就能照着改什么），靠角色与引擎消息区分。变更集是否获批是引擎反馈而不是工具结果：以带标签的 user 消息回灌——`<change_set id="change-set-N" status="applied|pending approval">…</change_set>`，其中的路径先做标签中立化，文件名无法闭合或伪造这个框架。
 - **记录与重放**：事件模型保持 v3；`model_reply` 记逐字回复（发起调用时是 assistant 消息〔content + tool_calls〕的规范化 JSON）与解析出的 `calls`（`[{id, name, arguments}]`）。续行从日志重建同一消息序列：`model_reply` 是锚点，活循环与重放共用一个函数把每条 `tool_result` 事件变成它的工具消息，两路不会漂移。
 - **声明而非探测**：端点与模型在模型设置里声明；没有能力探测，也没有协议开关。4xx 的错误体明确把责任归到工具能力时（只匹配能力短语；关于调用形状的错误仍按普通「请求被拒」处理），归类为「模型或服务端不支持原生工具调用」，端点的措辞只做分类、绝不回显。静默忽略 `tools` 的端点让模型只能回复文字：对话以纯回复结束，推进因缺少正文而失败。模型设置页写明这一要求：页面上没有用来切换协议的控件，也不提供工具能力检测按钮。
@@ -200,7 +200,7 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 
 **日志体积先接受**。实测（2026-11-04）：一个真实两轮世界共 63.5 KB `director.jsonl`（77 个事件、19 轮模型输出、7 个变更集），其中与 `model_reply.raw` 重复的变更集正文仅 7.4 KB（12%）；`.git` 只占 `director.jsonl` 的 4–9%（dulwich 按 zlib 压缩，且日志高度重复），单轮 20 个节点、1 MB 日志时 `.git` 约 95 KB。与编码 agent 对照：Claude Code / Codex / Cline 同样把逐字输出、工具入参与结果留在会话文件里，量级相当，区别是它们不把会话写进 Git——而写进 Git 正是回退与分支的代价。结论：当前形态可接受，不做去重或裁剪。触发再优化的条件：单轮 `director.jsonl` 超过约 10 MB（约 200 次同轮交互），或世界仓库超过约 100 MB；届时的最小改法是把每个交互的日志拆成独立文件，而不是继续压缩正文。
 
-## D32 世界外只读访问：按世界授权、首次需要时授权
+## D32 世界外只读访问：按世界授权、首次需要时授权（2026-11-14）
 
 模型默认只能读写世界内的文件；作者可以为某个世界授权若干**世界外目录**，让模型读取世界外的参考资料（笔记、设定集、代码仓等）。访问是**只读**的：`write`/`edit`/`delete` 仍然只能指向世界内，任何授权都不会放宽写路径。
 
@@ -228,7 +228,7 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 - **默认折叠但露出片段**：思考与工具结果默认折叠；折叠行显示最新正文/结果片段（`excerpt`，按尾段截取并压平空白），既保持信息密度，也能看出正在执行什么。正文始终可见。
 - **model_reply 展示规则**：导演线程只渲染带工具调用的 `model_reply`（过程说明）；纯文本收尾回复仍由终止 `assistant` 呈现，避免同一段正文出现两次。
 - **降级**：只有「provider 明确拒绝流式」或「返回完整 JSON 而非 SSE」才自动降级一次非流式，且不额外消耗 `max_retries`；空流、EOF、超时、5xx 沿用现有重试，产生增量后 0 重试。
-- **已接受限制**：实时文字每 200 毫秒一块出现，不是逐字；轮询成本随日志大小增长（状态快照按各轮日志的文件签名缓存，线程读取走解析缓存）。设计见 流式执行。
+- **已接受限制**：实时文字每 200 毫秒一块出现，不是逐字；轮询成本随日志大小增长（状态快照按各轮日志的文件签名缓存，线程读取走解析缓存）。设计见 [流式执行](/plans/streaming-execution.md)。
 
 ## D37 交互序号与提交主题
 

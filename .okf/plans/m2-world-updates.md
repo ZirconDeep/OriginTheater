@@ -82,6 +82,23 @@ stale_after: "2027-03-31T00:00:00Z"
 - 2026-11-03 D26 用 v3 `change_set` 取代 `proposal`；2026-11-04 D28 删除结构化世界更新入口；2026-11-08 D30 删除存储的 `scope`/`target` 与 `no_player`。
 - 初稿的重生成还原集、受管路径按 scope 过滤、旧 v2 记录兼容等规则均已随对应功能删除；当前只保留 delete、基态哈希、脏树策略、概念/实体与玩家指针等仍有效能力。
 
+# 历史执行结果（2026-10-02 至 2026-10-09）
+
+按当时的 W0–W7 计划实施，每个工作包经 code-reviewer 与 code-simplifier 评审；下列术语描述当时交付，不代表当前 v3 模型：
+
+- W0：M2 详细测试方案按需求与规格先行定稿。
+- W2：`delete` 工具 schema/映射、`world-update-v1`、`advance-v2`/`chat-v1` 更新与玩家全文注入；独立世界更新提示词后来随 D28 删除。
+- W1：概念级删除允许集、按 `op` 的净效果合并、基态哈希、交互提交脏树策略与工作区脏检测；当时的 scope 过滤后来随 D30 删除。
+- W3：世界更新任务与识别、基态哈希采集、提交前缀与玩家注入；当时的 `no_player` 门禁后来删除，任务分类现由导演对话与变更集内容承担。
+- W4：`players.json` 原子读写、损坏保护与写锁；指针保留，必选门禁删除。原计划的「工作区改动列举与丢弃」按 M2-D10 取消，残留助手随后清理。
+- W5：tree/player 与世界更新端点、批准冲突校验、范围契约和类型再生成；世界更新端点后来删除，tree/player 与 stale/workspace_dirty 契约保留。
+- 2026-10-09 修订：概念识别改为解析驱动，引入 `entity` 分组与 `scan_tree`，删除 `kind` 透传；该修订仍有效。
+- W6：世界状态中间栏两栏视图、角色指定、冲突提示与导演对话界面；2026-10-08、2026-10-12 的布局迭代以「状态/历史视图不保留导演栏」为最终态。
+- W7：当时的契约与端到端套件覆盖记录、delete/合并、陈旧、旧记录、玩家与端点门禁；该套件后来删除，当前覆盖见上节。
+- 2026-10-04 收尾审计：审批收紧为只在导演栏处理，补齐玩家指针与切换门禁；当时「未指定玩家时禁用剧情输入」的界面规则已随 D30 删除。
+
+当时验证：后端 `pytest`、`uv run ruff check server` 全绿；前端 `npm --prefix web run lint` 与 `npm --prefix web run build` 通过。
+
 # 风险与未决
 
 - 世界更新可能大范围改写或误删概念：审批门禁、基态哈希与 Git 历史共同兜底。
@@ -90,4 +107,4 @@ stale_after: "2027-03-31T00:00:00Z"
 - 玩家指针不随世界复制：迁移后需重新指定。
 - 大范围整理仍可能超出上下文预算；真实模型遵循度按需采样，不加入隐式兜底。
 
-关联：[MVP Stages](/plans/mvp-stages.md)、生成层重做、[输入级重置与编辑重发](/plans/input-checkpoints.md)、[M2 详细测试方案](/plans/m2-test-definition.md)、[M1.5 导演对话](/plans/director-chat.md)、[Key Decisions](/decisions/key-decisions.md) D18/D26/D28/D30、World Bundle Structure、Glossary、[Index](/index.md)。
+关联：[MVP Stages](/plans/mvp-stages.md)、[生成层重做](/plans/generation-agent-loop.md)、[输入级重置与编辑重发](/plans/input-checkpoints.md)、[M2 详细测试方案](/plans/m2-test-definition.md)、[M1.5 导演对话](/plans/director-chat.md)、[Key Decisions](/decisions/key-decisions.md) D18/D26/D28/D30、[World Bundle Structure](/conventions/world-bundle-structure.md)、[Glossary](/glossary.md)、[Index](/index.md)。

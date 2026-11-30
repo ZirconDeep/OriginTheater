@@ -25,6 +25,14 @@ stale_after: "2027-03-15T00:00:00Z"
 | 线路指针过期 | 重启时以 Git 有效线路恢复，并持久化修正后的 workspace 指针 | `test_restart_recovers_invalid_workspace_line_to_git_line` |
 | Git 元数据损坏 | 世界仍可列出但标记损坏，打开返回 `world_corrupt` | `test_unreadable_git_metadata_is_listed_corrupt_and_cannot_open` |
 
+# 执行矩阵
+
+- 快速反馈：`uv run pytest -q server/tests/test_m0_contract.py`。
+- 后端回归：`uv run pytest -q`，目标是新增用例与现有全量用例均通过，不在计划中固化易漂移的测试数量。
+- 静态质量：`uv run ruff check server`。
+- 分发验收：`npm --prefix web run build`。
+- 迁移/重启：通过新 app 实例、复制完整 `data/` 和修改 `ORIGINTHEATER_DATA_DIR` 验证；不得把绝对路径写入 `workspace.json`。
+
 # 覆盖差距与后续
 
 M0 不覆盖真实 LLM、提示词凭据、角色/设定首次写入、回退/分支、SSE、垃圾回收、动态导航生成和 world 外部编辑；这些属于 M1 或后续阶段。M0 由应用独占 world 工作树，检测到任何未提交修改时拒绝推进。仍需在 M1 定稿 `director.jsonl` 正式事件字段、迁移旧版本 schema 的策略，以及跨进程并发推进的锁语义。

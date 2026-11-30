@@ -12,7 +12,7 @@ stale_after: "2027-03-15T00:00:00Z"
 
 做：真实模型客户端、原生 `write`/`edit` 工具调用式完整方案、一次已结束的用户操作一个交互节点、AI 记录进行中暂存（无中间状态文件）、沉浸默认批准与创作必须审批、完整方案修改、生成状态展示、`index.md` 概念区更新、导演界面。
 
-不做：流式输出与 SSE（M1 非流式、只显示生成状态，流式仍后置）、多步工具循环与读取类工具（M1 单次调用只声明 `write`/`edit`；2026-11-03 由 [D26](/decisions/key-decisions.md) 取代——生成改为工具循环，见 生成层重做）、提示词树（固定模板，M4）、回退与分支（M3）、世界更新方案与专门角色能力（M2）、世界树浏览编辑（M2）、凭据管理界面（手改 `data/credentials.json`）、多候选持久化、失败续写、脏工作树的自动修复（M5）。（2026-11-03：取消与 AI 受控读取世界状态由 D26 的 R2 阶段落地，不再后置。）
+不做：流式输出与 SSE（M1 非流式、只显示生成状态，流式仍后置）、多步工具循环与读取类工具（M1 单次调用只声明 `write`/`edit`；2026-11-03 由 [D26](/decisions/key-decisions.md) 取代——生成改为工具循环，见 [生成层重做](/plans/generation-agent-loop.md)）、提示词树（固定模板，M4）、回退与分支（M3）、世界更新方案与专门角色能力（M2）、世界树浏览编辑（M2）、凭据管理界面（手改 `data/credentials.json`）、多候选持久化、失败续写、脏工作树的自动修复（M5）。（2026-11-03：取消与 AI 受控读取世界状态由 D26 的 R2 阶段落地，不再后置。）
 
 验收沿用 [MVP Stages](/plans/mvp-stages.md)：两种模式各完成一次推进；审批前后世界变化符合 FR-2.6 与 FR-2.7；（重新生成验收随功能移除，2026-10-12）方案生成期间节点变化时旧方案被拒绝落库；单次生效对应单个 commit 且重启后可恢复。
 
@@ -190,7 +190,7 @@ stale_after: "2027-03-15T00:00:00Z"
 
 # 测试与验收
 
-> 本表是 2026-09-28 M1 原始规格（含 v0/v1 读取与 `proposal` 审批），保留用于历史追溯；当前 v3 测试与验收以 生成层重做 与 [M1 详细测试方案](/plans/m1-test-definition.md) 的当前覆盖为准。
+> 本表是 2026-09-28 M1 原始规格（含 v0/v1 读取与 `proposal` 审批），保留用于历史追溯；当前 v3 测试与验收以 [生成层重做](/plans/generation-agent-loop.md) 与 [M1 详细测试方案](/plans/m1-test-definition.md) 的当前覆盖为准。
 
 | 风险 | 契约 |
 |---|---|
@@ -214,6 +214,68 @@ stale_after: "2027-03-15T00:00:00Z"
 
 执行矩阵：`uv run pytest -q`、`uv run ruff check server`、`npm --prefix web run build`；真实模型验收用 OpenAI 兼容端点或本地 Ollama，两种模式各完成一次推进与一次创作修改后批准，并做一次进程重启、一次仅复制 world 目录与一次复制数据根的验证。不固化易漂移的测试数量。
 
+# 执行结果（2026-09-28）
+
+按 W1–W4 落地，并经 code-reviewer 与 code-simplifier 评审、按结论修复。分支评审（2026-10-16）发现的 5 项修复（符号链接安全、修改解析、性能、`modes.json` 损坏保护、重复与死代码）已落地。实际交付：
+
+- W1 `world`：`server/world/history.py`（v1 记录、v0/v1 分支读取、待审批/裁决推导、受管路径与 `file_at`）与轮查询/追加；依赖 `httpx`、`python-frontmatter`（reviewer 判定 `ruamel.yaml` 冗余，移除）。
+- W2 `llm`：`runtime/credentials.py`、`llm/client.py`、`llm/tools.py`、`llm/prompts.py`（advance-v2、非流式）。
+- W3 `world`：`world/files.py`（路径白名单、frontmatter 校验、操作应用）与 `world/effects.py`（交互/效果事务、重生成还原、`effect_failed`）。
+- W3 `engine`：`engine/proposal.py`、`engine/generation.py`（生成任务、失败留痕、陈旧节点拒绝）。
+- W4 `api`：`interface/`、`runtime/modes.py`、`api/proposals.py`、`api/modes.py`、story 载荷，移除假 `advance` 与 `fake_generate.py`/`llm/stub.py`。
+- W4 `web`：客户端与类型重生成、剧情输入/状态、导演界面。
+- W4 `test`：当时的 M1 端到端验收套件；该套件后来删除，当前覆盖见 [M1 详细测试方案](/plans/m1-test-definition.md)。
+
+实现偏差与取舍：
+
+- `world/files.py`+`effects.py` 先于 `engine` 落地（与上方波次表的交付物顺序相反），以满足依赖顺序并保持每步可测。
+- `model_error 502` 未作为 HTTP 响应实现：生成是异步的（POST 202 + 轮询），模型失败按“失败也留痕”写成 `failed` 节点，错误种类经 `GET .../proposals/current` 的 `last_failure` 暴露；凭据缺失仍在启动生成时同步返回 `credentials_missing`。
+- 待审批推导按全局最近记录（`at`、轮号、行序）判定，`failed` 也结束待审批；批准幂等通过回溯 Git 历史定位首次 `approved` 所在 commit（`history.approval_commit`），而非返回当前 tip。
+- 读取类端点（`GET current`、`GET story`）同样取世界锁，避免观察到半应用的效果事务。
+- 请求体校验错误统一映射为 `invalid_request`（含 FastAPI 自动 422）。
+- 修改保留被替换提案的 `target`（推进提案修改后仍为 `next`），避免批准时误触发重生成还原。
+- `index.md` 与概念文件由模型写入，程序只在创建世界时初始化，符合 M1-D5。
+- 世界状态读取：M1 未实现真正的系统预检索，而是按提示词预算全量注入概念并截断（`files.scan_concepts`），与 [Key Decisions](/decisions/key-decisions.md) 的“系统预检索优先、AI 受控读取后置”只达成后半句；检索式选择留待后续阶段，已在 [Open Questions](/open-questions.md) 记录。（2026-11-03：AI 受控读取世界状态由 D26 的 R2 工具循环落地；预检索的取舍仍待后续评估。）
+- 界面布局按上游设计补齐（`DESIGN.md` §2/§3.2/§3.3/§3.4、FR-1.3/FR-1.4）：剧情页两栏、导演界面右栏、沉浸默认收起可展开、创作默认展开，方案展示内容可选；实现落在 M1 前端提交，规则见本文件“界面布局（M1）”。后续修订（2026-09-30）：取消顶部栏、改为左侧导航栏承载品牌/世界列表/模式切换；导演栏常驻展开（不再有收起控件），沉浸模式以只读记录 + 禁用输入体现弱化（对 FR-1.4 的偏离已在“界面布局（M1）”记录）。
+
+验证：`uv run pytest -q`、`uv run ruff check server`、`npm --prefix web run lint` 与 `npm --prefix web run build` 全部通过（交付时为 221 通过 / 1 跳过；后续 M1 契约用例与日志回填扩充为 260 通过 / 3 跳过）。真实模型手工验收已由用户于 2026-09-29 完成：两种模式各一次推进、沉浸模式一次重新生成、创作模式一次修改后批准；未落数值化的工具调用成功率与提示词预算采样。
+
+补充落地（2026-09-29）：规格要求的“前端展示配置”已实现——导演面板的“展开文件内容”与“显示修改前”偏好在 `localStorage` 按世界保存（`web/src/hooks/useDisplayPrefs.ts`）；同时把状态轮询路径的访问日志降为 DEBUG、世界创建在 `skeleton` 层降为 DEBUG，避免噪音。
+
+# 风险与未决
+
+- 工具调用依赖模型按 schema 发起调用：漏写文件、参数不合用仍可能发生，由映射校验、warning 与失败记录兜底；端点或模型不支持原生工具调用时本次生成失败并说明原因。（2026-11-03：单次调用管线由 D26 取代。）
+- 非流式调用在本地小模型上可能较慢（默认超时 300s）；生成状态轮询缓解等待焦虑，流式输出随后续里程碑补上。
+- 一次已结束的用户操作一个节点会让 Git 历史较密（本地仓库、频率低）；未生效轮目录需要剧情列表过滤与轮号规则。
+- 重生成的受管路径还原是 M1 最复杂部分，也是 M3 回退的预演；必须由回滚测试覆盖。
+- 修改要求模型提交完整方案，长世界成本高于增量协议；换取语义简单与候选可恢复。
+- 记录同时携带解析结果与 AI 逐字原文，历史体积约为内容两倍并随尝试次数增长；本地文本可接受。
+- 固定模板仍有上下文预算上限，长世界按预算截断；M4 提示词树接管。
+- 沿用 M0 工作树独占：外部编辑仍拒绝推进（M5 再做监听与合并）。
+
+# 已定稿决策（逐项评审）
+
+- **M1-D1 一次已结束的用户操作一个节点**：节点粒度 = 一次已结束的用户操作（推进、世界更新、批准、拒绝、对话、失败）；AI 记录条目（思考/输出/工具调用/提案）进行中不单独成节点，连续 AI 操作不各自提交；创作模式生成只把提案写入工作区暂存、与决策合并为一个节点；沉浸自动批准并入生成节点；纯查看与模式切换不产生节点。
+- **M1-D2 工作区暂存、无中间文件**：操作进行中 AI 记录写入本轮 `director.jsonl`（工作区、未提交）；待审批 = 本轮最新未裁决 `proposal`；世界与 `data/` 都没有第二份方案文件；暂存只排除该轮 `director.jsonl`，操作结束时与其裁决、世界内容一起提交为一个节点。
+- **M1-D3 原生工具调用**：M1 的模型只通过 OpenAI 兼容的原生 `write`/`edit` 工具调用表达文件操作，一次应答可带多个调用。（2026-11-03 修订：工具循环由 D26 取代——工具集扩为 `read`/`list`/`write`/`edit`/`delete`，记录升 v3。）
+- **M1-D4 操作集与 frontmatter**：`write` 整写 + `edit` 唯一精确匹配；frontmatter 由模型书写，引擎校验可解析且 `type`/`title`/`description` 非空，失败丢弃操作 + warning；2026-10-09 起 `type` 自由且路径不决定类别。
+- **M1-D5 index 初始化后交给用户与 AI**：程序只写最小骨架，之后不读写；概念变化由模型同步更新。
+- **M1-D6 导演记录为唯一事实文件**：每轮 `director.jsonl` 的 `proposal`/`approved`/`rejected`/`failed` 记录完整保存用户输入、模型输出原文与解析结果（读取与批准以解析结果为准）；被拒、被替换、失败的候选都因此可从世界恢复。
+- ~~**M1-D7 重新生成与普通生成同一流程**~~（2026-10-12 作废：重新生成功能移除，重做以分支语义回归 M3/FR-6.6）。
+- **M1-D8 模式按世界保存**：`data/state/modes.json`；未知世界默认沉浸；切换不产生节点。
+- **M1-D9 多 profile 凭据**：`data/credentials.json`；生成时读取，记录写入 profile 与 `base_url`，密钥永不入记录。
+- **M1-D10 移除假 advance**：删除假端点与 `fake_generate.py`，测试与前端改走 proposals 流程。
+- **M1-D11 核心概念组织建议（2026-10-09 修订）**：`characters/`、`lore/`、`lore/events/` 分别是角色、设定、事件的推荐组织路径，不构成类型约束；概念身份只由 frontmatter 解析决定。
+- **M1-D12 完整方案修改（2026-10-01 修订：取消修订替换，本条不再生效）**：原语义为“修改只在创作模式的待审批方案上进行；模型基于当前完整方案与修改意见重新提交完整方案，替换待审批，旧候选留在记录中”；现待审批为严格决策点，调整走拒绝后重新发起生成。
+- **M1-D13 流式与取消后置**：M1 非流式调用、无 SSE、无取消、只显示生成状态；生成状态不持久化。（2026-11-03 修订：取消升为循环硬前置并随 D26 的 R2 阶段落地，记为 `failed(phase="cancelled")`；流式仍后置。）
+- **后续修订（2026-09-29，M1.5）**：导演对话成为独立小阶段——纯问答不再免节点（每次发言写 `chat` 记录、对提案状态透明）、对话统一取代 `modify` 修改框（有待审批=修订替换、无待审批=新一轮推进）、`modify` 端点废弃；M1-D1 的“纯查看与纯问答不产生节点”修订为“纯查看与模式切换不产生节点”。见 [M1.5 导演对话](/plans/director-chat.md)。
+- **后续修订（2026-10-01）**：待审批方案为严格决策点并全面阻断继续，取消修订替换（M1-D12 修订）——有待审批时不能发消息、不能生成，只能批准或拒绝（发消息 `409 conflict(pending)`）；任何带文件修改的输出按不合格记 `chat` 错误的时代随之结束（请求在入口被阻断）。调整走拒绝后重新发起生成（推进，可带导演指令）。对话来源的方案允许携带说明文字（回复里写调用之外的文字，存入 `proposal.output.text` 展示；M1.5 的“提交方案时不写说明”限制取消）。实现层移除与门禁（`based_on`/候选链/`instruction` 不再产生）**已落地**；旧记录保持可读。见 [M1.5 导演对话](/plans/director-chat.md) 的“后续修订”与 [Key Decisions](/decisions/key-decisions.md) D19/D20。
+- **后续修订**：节点粒度细化为“一次已结束的用户操作”（M1-D1/D2 修订）——AI 记录条目进行中只写工作区日志、不提交，连续 AI 操作不各自成节点；创作生成改暂存、批准/拒绝把该操作的记录与裁决合并为一个节点（主题 `round-XX: advance` / `world: update`）；工作区暂存只排除该轮 `director.jsonl`（干净度检查与外部改动列举按 `AppOwned` 排除，外部改动仍报 `409 workspace_dirty`）。对照主流编码 agent 的共识（Aider/Cline/Kilo Code/opencode/Claude Code/Cursor/stagewise/Warp）。见 [Key Decisions](/decisions/key-decisions.md) D22 与 [M3 统一历史](/plans/m3-history.md)。
+
+# 定稿与同步
+
+（无待确认项）逐项评审覆盖全部原待确认项，本页决策为 M1-D1 – M1-D13；2026-09-28 两轮收敛（删除草稿；合并拒绝/放弃；删除增量修改；存储模型改为记录即提案；协议补充多调用与不可用调用的处理；流式与取消后置）后为重新实现的基线。（2026-11-03：流式仍后置；取消与工具循环由 D26 取代，见 [生成层重做](/plans/generation-agent-loop.md)。）已同步：[MVP Stages](/plans/mvp-stages.md)、[Key Decisions](/decisions/key-decisions.md)、[Open Questions](/open-questions.md)、[World Bundle Structure](/conventions/world-bundle-structure.md)、[Index](/index.md)。测试定义见 [M1 详细测试方案](/plans/m1-test-definition.md)（按 M0 做法在实现阶段补充）。
+
 # 评审修订（2026-09-28 二轮：存储模型与协议）
 
 二轮收敛：**存储模型**从“运行时 pending 文件 + 交互节点记录”改为“记录即提案”（每次用户输入一个节点、提案全文在记录中、待审批由记录推导、删除运行时方案文件与对账）；**协议**维持原生 `write`/`edit` 工具调用，补充一次应答可带多个调用、参数无法使用的调用不让整次应答失败；**流式与取消后置**（非流式调用、生成状态轮询，无 SSE）；**提交时机与原文留档**：生成类输入在输出结束时一次提交，记录同时保存解析结果与 AI 逐字原文（读取以解析结果为准）。一轮收敛保留：删除运行时草稿（失败/取消只留交互记录）、`reject` 与 `discard` 合并为单一拒绝、删除 `revise` 增量机制（修改改为完整方案重生成）、`regenerate` 与普通生成同一管线。
@@ -226,4 +288,4 @@ stale_after: "2027-03-15T00:00:00Z"
 
 （本节为历史记录；D2、D3、D6、D7 的内容已于 2026-09-28 二轮修订，并新增 M1-D12、M1-D13。）
 
-关联：[MVP Stages](/plans/mvp-stages.md)、[M0 走通脊柱](/plans/m0-spine.md)、World Bundle Structure、[Key Decisions](/decisions/key-decisions.md)、Open Questions、[Commit Hygiene](/conventions/commit-hygiene.md)。
+关联：[MVP Stages](/plans/mvp-stages.md)、[M0 走通脊柱](/plans/m0-spine.md)、[World Bundle Structure](/conventions/world-bundle-structure.md)、[Key Decisions](/decisions/key-decisions.md)、[Open Questions](/open-questions.md)、[Commit Hygiene](/conventions/commit-hygiene.md)。

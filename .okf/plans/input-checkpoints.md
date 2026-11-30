@@ -100,9 +100,17 @@ stale_after: "2027-03-31T00:00:00Z"
 
 v2 曾使用 `user`/`assistant`/`proposal`/`approved`/`rejected`/`failed`，并允许 `channel=world`、`kind=world_update`、`operation`/`paths`。当时 `approved` 字段包括 `in_reply_to`、`target`、`scope`、`auto`、`base_node`、`files`。这些均不是当前 v3 要求；D26/D28/D30 已删除对应概念、入口与存储字段，v2 行现在整体忽略。
 
+# 执行结果
+
+- 2026-10-22：后端与前端按 v2 独立事件流实现编辑重发，OpenAPI 与前端类型再生成；当时 v1 不支持。
+- 2026-11-03：D26 将事件升 v3，`proposal` 改为 `change_set`，决策规则转由 `engine/approval.py` 承载。
+- 2026-11-04：D28 把节点粒度明确为一次用户输入一个节点，并删除结构化世界更新入口。
+- 2026-11-08：D30 删除存储的 `target`/`scope` 与 `no_player`；编辑重发继续有效，玩家在重置点缺失不再阻断。
+- 当前契约覆盖：`test_edit_input.py`、`test_api_runs.py`、`test_engine_loop.py`、`test_world_history.py`。
+
 # 待确认
 
 1. 待批准时是否提供「拒绝并重发」一体化动作；当前仍按先拒绝再编辑处理。
 2. 被重置的节点目前只在二次确认与编辑框提示中说明可保留为线路，未在重置完成后主动弹出提示；如需主动提示，应避免与生成中的轮询提示竞争。
 
-关联：[M3 统一历史](/plans/m3-history.md)、[M3 详细测试方案](/plans/m3-test-definition.md)、生成层重做、[Key Decisions](/decisions/key-decisions.md) D21/D25/D26/D28/D30、Glossary、Open Questions。
+关联：[M3 统一历史](/plans/m3-history.md)、[M3 详细测试方案](/plans/m3-test-definition.md)、[生成层重做](/plans/generation-agent-loop.md)、[Key Decisions](/decisions/key-decisions.md) D21/D25/D26/D28/D30、[Glossary](/glossary.md)、[Open Questions](/open-questions.md)。

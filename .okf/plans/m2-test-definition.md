@@ -84,8 +84,16 @@ stale_after: "2027-03-31T00:00:00Z"
 - 前端：`npm --prefix web run lint` 与 `npm --prefix web run build`。
 - 真实模型：按需观察导演对话中的世界整理、合并、delete 与 NPC 沉淀；不作为确定性断言。
 
+# 历史执行与 superseded 用例
+
+- 2026-10-03：M2 原始实现与契约套件落地；2026-10-04：规格复审增补并通过全量验证。当时的套件与计数已在后续重构中删除，不再作为当前命令。
+- 原始 H08（`POST /world-updates` 受理）、B07/B08（`world-update-v1` 与 `input.operation`/`paths`）、A01/A03/D07/D09（存储 `target`/`scope`）、F03/F04/F06/F10/F12（`no_player`）、G03–G06/H01（结构化范围校验）均随结构化入口与玩家必选删除而 superseded。
+- 原始 I01/I02/I08（缺省或非法 `scope` 兼容）已 superseded：当前 reader 只认 v3，旧版本行整体忽略；当前兼容断言见 V18–V20。
+- 原始「创作生成 +1、批准 +1」的两节点矩阵已 superseded：当前批准不提交，一次用户输入只在终止事件产生一个节点。
+- 2026-10-09 的解析驱动概念识别、`entity` 分组与非 Markdown 边界仍有效，已并入当前 V08–V10/V16–V17 的验收目标。
+
 # 覆盖差距与后续
 
 本文件不定义 PNG 角色卡导入、向量检索、自动摘要与历史压缩、M3 回退/分支、M4 提示词树、外部编辑监听/自动合并（M5）与查询变量。真实模型对 delete 与世界整理的遵循度仍按需采样。
 
-关联：[M2 世界状态与角色更新](/plans/m2-world-updates.md)、[MVP Stages](/plans/mvp-stages.md)、生成层重做、[输入级重置与编辑重发](/plans/input-checkpoints.md)、[M1 详细测试方案](/plans/m1-test-definition.md)、[M1.5 导演对话](/plans/director-chat.md)、[M3 详细测试方案](/plans/m3-test-definition.md)、[Commit Hygiene](/conventions/commit-hygiene.md)。
+关联：[M2 世界状态与角色更新](/plans/m2-world-updates.md)、[MVP Stages](/plans/mvp-stages.md)、[生成层重做](/plans/generation-agent-loop.md)、[输入级重置与编辑重发](/plans/input-checkpoints.md)、[M1 详细测试方案](/plans/m1-test-definition.md)、[M1.5 导演对话](/plans/director-chat.md)、[M3 详细测试方案](/plans/m3-test-definition.md)、[Commit Hygiene](/conventions/commit-hygiene.md)。

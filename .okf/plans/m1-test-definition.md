@@ -22,7 +22,7 @@ stale_after: "2027-03-15T00:00:00Z"
 
 # 用例矩阵
 
-> 本节 A–F、H–J 是 2026-09-28 的 M1 原始 `proposal` 时代矩阵，保留用于追溯规格演进；R2 后当前事件、审批与节点语义以 生成层重做 的 v3 定义为准。G 组另已随重新生成移除作废。当前测试文件映射见「执行状态（当前覆盖）」。
+> 本节 A–F、H–J 是 2026-09-28 的 M1 原始 `proposal` 时代矩阵，保留用于追溯规格演进；R2 后当前事件、审批与节点语义以 [生成层重做](/plans/generation-agent-loop.md) 的 v3 定义为准。G 组另已随重新生成移除作废。当前测试文件映射见「执行状态（当前覆盖）」。
 
 ## A 节点与提交粒度（M1-D1）
 
@@ -171,4 +171,26 @@ stale_after: "2027-03-15T00:00:00Z"
 - **`effect_failed` 落地为 500**：`EffectFailed` 经统一错误结构映射为 `effect_failed`（500）；受控故障注入下断言世界未变、待审批保持可重试。对应 M1-E05/J04。
 - **提交计数用相对增量**：一律断言“动作前/后 commit 数之差”，不依赖绝对提交号或 M0 提交数量。对应 M1-A08。
 
-关联：[M1 核心叙事闭环](/plans/m1-core-loop.md)、[MVP Stages](/plans/mvp-stages.md)、[M0 详细测试方案](/plans/m0-test-definition.md)、World Bundle Structure、[Commit Hygiene](/conventions/commit-hygiene.md)。
+# 执行状态（当前覆盖）
+
+M1 原始契约套件在后续重构中删除。当前契约覆盖主要由 `test_api_runs.py`、`test_engine_loop.py`、`test_world.py`、`test_world_commit.py`、`test_world_effects.py`、`test_world_files.py`、`test_world_history.py`、`test_world_nodes.py`、`test_llm.py` 与 `test_tools.py` 承担，覆盖节点粒度、生成/审批/取消、事件读取、工具映射、效果事务、凭据与失败路径。
+
+2026-09-28 的原始契约为 255 通过 / 3 跳过（后续收尾为 260/3）；2026-09-29 M1.5 导演对话落地后，相关用例迁移到对话路径。当前导演对话覆盖见 `test_api_runs.py`、`test_engine_loop.py`、`test_edit_input.py` 与 `test_world_history.py`；这些数字是历史执行记录，不是当前测试数量。
+
+# 执行矩阵
+
+- 快速反馈：`uv run pytest -q server/tests/test_api_runs.py server/tests/test_engine_loop.py server/tests/test_world.py server/tests/test_world_commit.py server/tests/test_world_effects.py server/tests/test_world_files.py server/tests/test_world_history.py server/tests/test_world_nodes.py server/tests/test_llm.py server/tests/test_tools.py`。
+- 后端回归：`uv run pytest -q`，目标是当前全量用例通过。
+- 静态质量：`uv run ruff check server`。
+- 前端：`npm --prefix web run lint` 与 `npm --prefix web run build`。
+- 端到端：每动作一节点、创作审批/拒绝、待批准阻断、失败留痕、生成期节点变化拒绝、重启恢复、跨世界并发（对齐 [M1 核心叙事闭环](/plans/m1-core-loop.md) 验收）。
+- 真实模型（2026-09-29 的历史验收）：当时完成两种模式推进、沉浸重新生成与创作修改后批准；其中“修改后批准”流程已于 2026-10-01 被待审批阻断 + 拒绝后重新生成取代，工具调用成功率与提示词预算继续按需观察。
+- 不固化易漂移的测试数量。
+
+# 覆盖差距与后续
+
+M1 不覆盖，故本文件不定义：流式与 SSE（仍后置）、多候选持久化、失败续写、脏工作树自动修复（M5）、世界更新方案与角色能力（M2）、回退与分支（M3）、提示词树（M4）。（2026-11-03：取消与 AI 受控读取世界状态由 [D26](/decisions/key-decisions.md) 的 R2 阶段落地，测试矩阵见 [生成层重做](/plans/generation-agent-loop.md)。）
+
+真实模型对工具调用的遵循度（漏写文件、参数不合用、`edit` 唯一匹配失败率）依赖真实端点采样，不作为确定性自动化断言，只做观察指标。手工验收与调用健壮性观察结果决定是否扩展本文件，而不是在实现中加入隐式兜底。
+
+关联：[M1 核心叙事闭环](/plans/m1-core-loop.md)、[MVP Stages](/plans/mvp-stages.md)、[M0 详细测试方案](/plans/m0-test-definition.md)、[World Bundle Structure](/conventions/world-bundle-structure.md)、[Commit Hygiene](/conventions/commit-hygiene.md)。
