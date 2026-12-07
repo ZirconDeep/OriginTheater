@@ -12,6 +12,7 @@ import { useRun } from '../hooks/useRun'
 import { useDisplayPrefs } from '../hooks/useDisplayPrefs'
 import { confirmRollback, useAfterHistoryChange } from '../hooks/useHistoryChange'
 import { useHistoryGate } from '../hooks/useHistoryGate'
+import { usePlugins } from '../hooks/usePlugins'
 
 const MIN_SIDEBAR_WIDTH = 64
 const MIN_STORY_WIDTH = 96
@@ -137,6 +138,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     },
   })
 
+  const pluginsQuery = usePlugins()
   const historyChange = useAfterHistoryChange(worldId)
   const roundRollbackMutation = useMutation({
     mutationFn: (nodeSha: string) => api.rollback(worldId, nodeSha, nextSignal()),
@@ -323,6 +325,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
         </div>
 
         <ErrorAlert error={storyQuery.error} prefix="无法刷新故事：" />
+        <ErrorAlert error={pluginsQuery.error} prefix="无法加载插件列表：" />
 
         {roundRollbackMutation.error !== null && (
           <p className="error" role="alert">
@@ -352,6 +355,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
                     }
                   }}
                   onReplayStarted={onReplayStarted}
+                  plugins={pluginsQuery.data?.plugins}
                 />
               )
             })

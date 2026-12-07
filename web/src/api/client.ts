@@ -37,6 +37,37 @@ export type PromptPresetNode = components['schemas']['PresetNode-Input']
 export type PromptPreviewRequest = components['schemas']['PromptPreviewRequest']
 export type PromptPreviewResult = components['schemas']['PromptPreviewResponse']
 
+export type PluginButton = components['schemas']['PluginButton']
+
+/** A setting the host renders; every list is present (never undefined). */
+export type PluginField = Omit<components['schemas']['PluginField'], 'options'> & { options: string[] }
+
+/** One plugin as the pages use it: the server's item with every list the pages read present. */
+export type PluginListItem = Omit<
+  components['schemas']['PluginListItem'],
+  'fields' | 'secret_keys' | 'settings' | 'buttons' | 'error'
+> & {
+  fields: PluginField[]
+  secret_keys: string[]
+  settings: Record<string, unknown>
+  buttons: PluginButton[]
+  error: string | null
+}
+
+export function normalizePlugin(raw: components['schemas']['PluginListItem']): PluginListItem {
+  return {
+    ...raw,
+    fields: (raw.fields ?? []).map((field) => ({ ...field, options: field.options ?? [] })),
+    secret_keys: raw.secret_keys ?? [],
+    settings: raw.settings ?? {},
+    buttons: raw.buttons ?? [],
+    error: raw.error ?? null,
+  }
+}
+export type PluginMedia = components['schemas']['PluginMedia']
+export type PluginUpdate = components['schemas']['PluginUpdateRequest']
+export type PluginActionResponse = components['schemas']['PluginActionResponse']
+
 export type ValidationField = { field: string; message: string }
 
 const FALLBACK_MESSAGES: Record<number, string> = {
@@ -49,6 +80,7 @@ const FALLBACK_MESSAGES: Record<number, string> = {
 
 export type ErrorDetails = {
   reason?: string
+  message?: string
   paths?: string[]
   fields?: ValidationField[]
   missing?: string[]
@@ -110,6 +142,7 @@ export function errorDetails(value: unknown): ErrorDetails | null {
   }
   const candidate = value as {
     reason?: unknown
+    message?: unknown
     paths?: unknown
     fields?: unknown
     missing?: unknown
@@ -117,6 +150,9 @@ export function errorDetails(value: unknown): ErrorDetails | null {
   const details: ErrorDetails = {}
   if (typeof candidate.reason === 'string') {
     details.reason = candidate.reason
+  }
+  if (typeof candidate.message === 'string') {
+    details.message = candidate.message
   }
   if (Array.isArray(candidate.paths)) {
     details.paths = candidate.paths.filter((path): path is string => typeof path === 'string')
@@ -127,7 +163,9 @@ export function errorDetails(value: unknown): ErrorDetails | null {
   if (Array.isArray(candidate.missing)) {
     details.missing = candidate.missing.filter((key): key is string => typeof key === 'string')
   }
-  return details.reason || details.paths || details.fields || details.missing ? details : null
+  return details.reason || details.message || details.paths || details.fields || details.missing
+    ? details
+    : null
 }
 
 function isValidationField(value: unknown): value is ValidationField {
@@ -182,6 +220,7 @@ function worldPath(worldId: string): string {
 export const queryKeys = {
   worlds: ['worlds'] as const,
   credentials: ['credentials'] as const,
+  plugins: ['plugins'] as const,
   prompts: ['prompts'] as const,
   promptPreview: (worldId: string | null, entry: string, focus: string) =>
     ['prompt-preview', worldId ?? 'none', entry, focus] as const,
@@ -326,6 +365,34 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
+  plugins: (signal?: AbortSignal) =>
+    request<components['schemas']['PluginsListResponse']>('/api/plugins', { signal }),
+  savePlugin: (pluginId: string, payload: PluginUpdate, signal?: AbortSignal) =>
+    request<components['schemas']['PluginListItem']>(`/api/plugins/${encodeURIComponent(pluginId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+      signal,
+    }),
+  runPluginAction: (
+    pluginId: string,
+    action: string,
+    body: { world_id?: string; round?: number; arguments: Record<string, unknown> },
+    signal?: AbortSignal,
+  ) =>
+    request<PluginActionResponse>(
+      `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`,
+      { method: 'POST', body: JSON.stringify(body), signal },
+    ),
+  cancelPluginAction: (
+    pluginId: string,
+    action: string,
+    body: components['schemas']['PluginCancelRequest'],
+    signal?: AbortSignal,
+  ) =>
+    request<components['schemas']['PluginCancelResponse']>(
+      `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}/cancel`,
+      { method: 'POST', body: JSON.stringify(body), signal },
+    ),
   prompts: (signal?: AbortSignal) => request<PromptPresetPayload>('/api/prompts', { signal }),
   savePrompts: (payload: PromptPresetUpdate, signal?: AbortSignal) =>
     request<PromptPresetPayload>('/api/prompts', {

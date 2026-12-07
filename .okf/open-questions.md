@@ -6,6 +6,9 @@ status: draft
 stale_after: "2027-06-15T00:00:00Z"
 ---
 
+- 插件工具：评审提出的六项已于 2026-12-03 由用户裁定（[D35](/decisions/key-decisions.md)、插件系统的 PS-D6）。工具超时、参数校验、并行执行三项维持原裁定（其中「工具超时」已于 2026-12-07 被更彻底的做法取代：整个框架不设任务时限、只靠取消，见 [D36](/decisions/key-decisions.md)）；插件结果超出上限时留尾部；交互历史记录完整内容；读文件按行分页；插件结果的再读这一期不做。仍待定的一项：
+  - **只读注解与进度信号**：MCP 的 `annotations`、OpenCode 的 `context.progress`。首期的两态（运行句柄上工具的开始与完成）够用，记为以后的可选项。
+
 # Context
 
 产品目标、交互语义、技术选型和 MVP 阶段已确认。以下为 2026-09-20 设计评审后仍未定稿的问题；M1 相关项已于 2026-09-26 逐项定稿并于 2026-09-28 语义收敛，其余按“结构性风险”“后续补充”分级。具体实现细节留到对应阶段开发时确定。
@@ -65,7 +68,7 @@ stale_after: "2027-06-15T00:00:00Z"
 - 历史文件格式与增长策略：优先 append-only（如每轮 JSONL）而非重写单个大 JSON。
 - ~~`server/world/git.py` 调用是否统一走线程池，dulwich 为同步库。~~
 - 提示词路径变量相对当前历史节点解析的规则。
-- world 之外的运行时状态：`data/state/workspace.json`（当前世界与线路指针）、`modes.json`（模式）、`players.json`（玩家角色指针）、`grants.json`（外部只读授权），以及 `data/credentials.json`（模型凭据）、`data/prompts/preset.json`（提示词预设）、`data/logs/`；待批准变更集由世界事件流推导；无常驻连接状态，运行状态与流式内容放在内存 `RunHandle` 上随 `/run` 轮询返回。
+- world 之外的运行时状态：`data/state/workspace.json`（当前世界与线路指针）、`modes.json`（模式）、`players.json`（玩家角色指针）、`grants.json`（外部只读授权）、`plugins.json`（插件开关与设置），以及 `data/credentials.json`（模型凭据）、`data/prompts/preset.json`（提示词预设）、`data/media/`（插件图片/语音等本地临时体验媒体，不进世界也不随世界迁移）与 `data/logs/`；待批准变更集由世界事件流推导；无常驻连接状态，运行状态与流式内容放在内存 `RunHandle` 上随 `/run` 轮询返回。
 - ~~Git branch、回退、分支命名和垃圾回收如何呈现给用户~~（2026-10-13 裁定：历史面板中间栏视图、回退/分支落在节点行、GC 提供预览/执行入口与不可达明细并可「保留为线路」，见 [M3 统一历史](/plans/m3-history.md) M3-D6/M3-D7）。
 
 关联：[Technical Stack](/architecture/technical-stack.md)、[MVP Stages](/plans/mvp-stages.md)、[World Bundle Structure](/conventions/world-bundle-structure.md)。

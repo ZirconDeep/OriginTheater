@@ -46,6 +46,6 @@ stale_after: "2027-06-15T00:00:00Z"
 
 # 结果
 
-已实现：`events/` 接收事件词汇与 `ordered_events`（移至 `reader.py`），新增 `server/world/log_state.py`、`attribution.py`、`views.py`，删除 `server/world/history.py` 与全部历史转发/私有 `_round_events_cached` 别名；全仓 38 个调用文件改为 `events`/`log_state`/`attribution`/`views` 导入。补齐 `log_state._open_from`、`approved_change_sets` 与 `views._interaction_status` 的直接单测（边界守护测试随插件阶段加入）。
+已实现：`events/` 接收事件词汇与 `ordered_events`（移至 `reader.py`），新增 `server/world/log_state.py`、`attribution.py`、`views.py`，删除 `server/world/history.py` 与全部历史转发/私有 `_round_events_cached` 别名；全仓 38 个调用文件改为 `events`/`log_state`/`attribution`/`views` 导入。新增 `test_module_boundaries.py`（含 `ordered_events` 唯一定义、`events` 导出与 `attribution` 依赖方向断言）及 `log_state._open_from`、`approved_change_sets`、`views._interaction_status` 的直接单测。
 
 关联：[节点身份与历史推导](/plans/node-identity.md)、[交互序号与提交主题](/plans/interaction-numbering.md)、[Module Relationships](/architecture/module-relationships.md)。

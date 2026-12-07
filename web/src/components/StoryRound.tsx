@@ -1,6 +1,9 @@
+import type { PluginListItem } from '../api/client'
 import { HistoryActions } from './HistoryActions'
 import { RewindIcon } from './icons'
 import { InputEditor } from './InputEditor'
+import { MediaStrip } from './MediaStrip'
+import { RoundPluginBar } from './RoundPluginBar'
 import { UserInputNote } from './UserInputNote'
 import type { components } from '../api/schema'
 
@@ -15,6 +18,7 @@ type Props = {
   rollbackPending: boolean
   onRollback: (nodeSha: string) => void
   onReplayStarted: () => void
+  plugins: ReadonlyArray<PluginListItem> | undefined
 }
 
 /**
@@ -29,12 +33,14 @@ export function StoryRound({
   rollbackPending,
   onRollback,
   onReplayStarted,
+  plugins,
 }: Props) {
   const parentNode = (round.flow ?? []).find((item) => item.node)?.parent ?? null
   // The convenience rollback targets the parent of the round's earliest node,
   // and only when every other rollback rule holds.
   const rollbackTarget =
     parentNode !== null && parentNode !== currentTip && historyReason === null ? parentNode : null
+  const narrative = (round.flow ?? []).find((item) => item.part === 'narrative')
 
   return (
     <article className="round" data-round={round.number}>
@@ -59,7 +65,23 @@ export function StoryRound({
           className="round-flow-item"
         >
           {item.part === 'narrative' ? (
-            <div className="round-narrative">{round.narrative}</div>
+            <>
+              <div className="round-narrative">{round.narrative}</div>
+              <RoundPluginBar
+                worldId={worldId}
+                round={round.number}
+                interactionId={narrative?.part === 'narrative' ? (narrative.interaction_id ?? null) : null}
+                plugins={plugins}
+              />
+              {narrative?.part === 'narrative' && (
+                <MediaStrip
+                  media={narrative.media ?? []}
+                  worldId={worldId}
+                  interactionId={narrative.interaction_id ?? null}
+                  pluginData={narrative.plugin_data}
+                />
+              )}
+            </>
           ) : (
             <div className="user-input-line">
               <UserInputNote channel={item.channel} kind={item.kind} text={item.text} />

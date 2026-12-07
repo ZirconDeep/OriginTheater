@@ -5,6 +5,7 @@ import { useOpenWorld } from './hooks/useOpenWorld'
 import { useWorldPoll } from './hooks/useRun'
 import { CreateWorldPage } from './pages/CreateWorldPage'
 import { ModelSettingsPage } from './pages/ModelSettingsPage'
+import { PluginsSettingsPage } from './pages/PluginsSettingsPage'
 import { PromptTreePage } from './pages/PromptTreePage'
 import { StoryPage } from './pages/StoryPage'
 import { WorldListPage } from './pages/WorldListPage'
@@ -26,6 +27,7 @@ function App() {
           <Route path="/" element={<WorldListPage />} />
           <Route path="/settings/models" element={<ModelSettingsPage />} />
           <Route path="/settings/prompts" element={<PromptTreePage />} />
+          <Route path="/settings/plugins" element={<PluginsSettingsPage />} />
           <Route path="/worlds/new" element={<CreateWorldPage />} />
           <Route
             path="/worlds/:worldId"
