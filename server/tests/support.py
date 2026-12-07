@@ -271,7 +271,7 @@ def once(*responders):
     return responder
 
 
-def make_app(layout: DataLayout, tmp_path: Path, responder=None):
+def make_app(layout: DataLayout, tmp_path: Path, responder=None, *, plugins=None):
     """An app whose model client answers with ``responder``.
 
     The default answers one narrative change set and then a plain-text reply, so
@@ -282,6 +282,7 @@ def make_app(layout: DataLayout, tmp_path: Path, responder=None):
         layout=layout,
         web_dist=tmp_path / "missing",
         client_factory=lambda profile: scripted,
+        plugins=plugins,
     )
 
 

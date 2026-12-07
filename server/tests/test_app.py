@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 
 import pytest
+import uvicorn
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
@@ -23,8 +24,13 @@ from server.errors import (
 from server.main import (
     DEFAULT_PORT,
     PORT_ENV,
+    SHUTDOWN_GRACE_SECONDS,
+    Server,
+    build_server,
+    main,
     resolve_port,
 )
+from server.plugins import host as plugin_host
 from server.runtime.dirs import DataLayout
 
 
@@ -275,6 +281,12 @@ def test_openapi_declares_the_error_contract(layout: DataLayout, tmp_path: Path)
                 assert schema_ref(operation, "422").endswith("/ErrorResponse")
 
 
+def test_media_reads_stay_out_of_the_access_log():
+    assert access_log_level("/api/media/" + "a" * 32 + "/b" * 32 + "/image-1.png") == logging.DEBUG
+    assert access_log_level("/api/plugins") == logging.INFO
+    assert access_log_level("/api/worlds/w/run") == logging.DEBUG
+
+
 def test_resolve_port_defaults_and_reads_env(monkeypatch):
     monkeypatch.delenv(PORT_ENV, raising=False)
     assert resolve_port() == DEFAULT_PORT
@@ -296,3 +308,45 @@ def test_access_log_level_quiets_status_polling():
     assert access_log_level("/api/worlds/abc/director/messages") == logging.DEBUG
     assert access_log_level("/api/worlds/abc/story") == logging.INFO
     assert access_log_level("/api/worlds") == logging.INFO
+
+
+def test_the_server_stops_plugin_actions_before_it_waits_for_requests(monkeypatch):
+    order: list[str] = []
+
+    def stop_plugin_actions() -> int:
+        order.append("stop plugin actions")
+        return 0
+
+    async def wait_for_requests(self, sockets=None) -> None:
+        order.append("wait for requests")
+
+    monkeypatch.setattr(plugin_host, "cancel_all", stop_plugin_actions)
+    monkeypatch.setattr(uvicorn.Server, "shutdown", wait_for_requests)
+    server = build_server()
+
+    asyncio.run(server.shutdown())
+
+    # The other way round, an action that is still running would hold the shutdown:
+    # uvicorn waits for requests before it tells the app to shut down.
+    assert order == ["stop plugin actions", "wait for requests"]
+    # What ignores the ask is not waited for for ever.
+    assert server.config.timeout_graceful_shutdown is not None
+
+
+def test_the_entry_point_runs_its_own_server_and_takes_a_ctrl_c_quietly(monkeypatch):
+    calls: list[str] = []
+
+    def stopped_by_ctrl_c(self) -> None:
+        # uvicorn sends the signal again once a graceful stop is over.
+        calls.append("Server.run")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Server, "run", stopped_by_ctrl_c)
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: calls.append("uvicorn.run"))
+
+    main()  # neither a traceback nor a non-zero exit
+
+    # uvicorn's own entry would know nothing of stopping the plugin actions first.
+    assert calls == ["Server.run"]
+    assert build_server().config.timeout_graceful_shutdown == SHUTDOWN_GRACE_SECONDS
+    assert 0 < SHUTDOWN_GRACE_SECONDS <= 10  # a few seconds, not a wait worth a second Ctrl+C
