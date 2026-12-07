@@ -6,11 +6,13 @@ import asyncio
 import logging
 from functools import cache
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 
 from server.api.runs import locks_of
 from server.api.schemas import (
+    PluginMedia,
     RoundInputItem,
     RoundNarrativeItem,
     RoundPayload,
@@ -19,6 +21,7 @@ from server.api.schemas import (
 )
 from server.api.worlds import layout_of, world_payload
 from server.interface import flow
+from server.runtime import media as media_library
 from server.runtime.dirs import DataLayout
 from server.world import files, git, rounds
 from server.world import views as vw
@@ -34,6 +37,36 @@ router = APIRouter()
 def _first_parent(world_dir: str, node: str) -> str | None:
     """The first parent of a node. Git history is immutable, so remember it."""
     return git.parent_sha_at(Path(world_dir), node)
+
+
+def media_url(world_id: str, interaction_id: str, filename: str) -> str:
+    """Where the browser reads one media file (the name escaped, as URLs need)."""
+    return f"/api/media/{world_id}/{interaction_id}/{quote(filename)}"
+
+
+def _media_of(
+    layout: DataLayout | None, world_id: str, interaction_id: str | None, with_media: set[str]
+) -> list[PluginMedia]:
+    """The media of one interaction, as the story shows it."""
+    if layout is None or not interaction_id or interaction_id not in with_media:
+        return []
+    return [
+        PluginMedia(
+            url=media_url(world_id, interaction_id, item.filename),
+            type=item.content_type or "",
+            plugin=item.plugin,
+        )
+        for item in media_library.list_media(layout, world_id, interaction_id)
+    ]
+
+
+def _plugin_data_of(
+    layout: DataLayout | None, world_id: str, interaction_id: str | None, with_media: set[str]
+) -> dict[str, dict]:
+    """Each plugin's opaque metadata JSON for one interaction."""
+    if layout is None or not interaction_id or interaction_id not in with_media:
+        return {}
+    return media_library.list_meta(layout, world_id, interaction_id)
 
 
 def read_rounds(
@@ -54,6 +87,11 @@ def read_rounds(
     media plugins made for that interaction. The world's media directory is
     listed once; only interactions that have a directory are looked into.
     """
+    with_media = (
+        media_library.interactions_with_media(layout, world_id)
+        if layout is not None and world_id
+        else set()
+    )
     payloads: list[RoundPayload] = []
     world_key = str(world_dir.resolve())
     for round_no in rounds.narrative_rounds(world_dir):
@@ -96,6 +134,8 @@ def read_rounds(
                         node=node,
                         parent=parent,
                         interaction_id=interaction,
+                        media=_media_of(layout, world_id, interaction, with_media),
+                        plugin_data=_plugin_data_of(layout, world_id, interaction, with_media),
                     )
                 )
         # Hand-written narrative.md rounds have no APPROVED event in the log;

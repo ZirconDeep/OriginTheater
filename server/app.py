@@ -5,9 +5,11 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import APIRouter, FastAPI, Request
@@ -20,8 +22,10 @@ from server.api.grants import router as grants_router
 from server.api.guard import LocalGuardMiddleware
 from server.api.health import router as health_router
 from server.api.history import router as history_router
+from server.api.media import router as media_router
 from server.api.modes import router as modes_router
 from server.api.narrative import router as narrative_router
+from server.api.plugins import router as plugins_router
 from server.api.prompts import router as prompts_router
 from server.api.runs import router as runs_router
 from server.api.settings import router as settings_router
@@ -38,6 +42,7 @@ from server.errors import (
     validation_error_handler,
 )
 from server.llm.client import ModelClient
+from server.plugins.host import PluginHost
 from server.runtime.credentials import ensure_default_credentials
 from server.runtime.dirs import DataLayout, build_layout
 from server.runtime.presets import load_preset
@@ -92,11 +97,12 @@ def _shared_client_factory(app: FastAPI):
 
 
 _QUIET_ACCESS_PATHS = ("/run", "/director/messages")
+_QUIET_ACCESS_PREFIXES = ("/api/media/",)
 
 
 def access_log_level(path: str) -> int:
-    """Status polling logs at DEBUG so it does not flood the access log."""
-    if path.endswith(_QUIET_ACCESS_PATHS):
+    """Status polling and media reads log at DEBUG so they do not flood the access log."""
+    if path.endswith(_QUIET_ACCESS_PATHS) or path.startswith(_QUIET_ACCESS_PREFIXES):
         return logging.DEBUG
     return logging.INFO
 
@@ -137,6 +143,7 @@ def create_app(
     *,
     mount_web: bool = True,
     client_factory=None,
+    plugins: Sequence[Any] | None = None,
 ) -> FastAPI:
     resolved_layout = layout or build_layout()
     resolved_layout.ensure()
@@ -155,12 +162,18 @@ def create_app(
     app.state.web_dist = (web_dist or resolve_web_dist()).expanduser().resolve()
     app.state.world_locks = WorldLocks()
     app.state.http_client = None
+    # Built-in plugins unless told otherwise (tests pass stand-ins). Loading
+    # never raises: a plugin that fails is reported by the plugins endpoint.
+    app.state.plugin_host = PluginHost(
+        resolved_layout, sources=plugins, http_client=lambda: _ensure_http_client(app)
+    )
     if client_factory is None:
         client_factory = _shared_client_factory(app)
     app.state.generation = GenerationRunner(
         app.state.world_locks,
         client_factory=client_factory,
         preset_loader=lambda: load_preset(resolved_layout),
+        plugin_tools=app.state.plugin_host.tool_registry(),
     )
 
     current = session.current_world(resolved_layout)
@@ -216,6 +229,8 @@ def create_app(
     api.include_router(history_router)
     api.include_router(settings_router)
     api.include_router(prompts_router)
+    api.include_router(plugins_router)
+    api.include_router(media_router)
     app.include_router(api)
 
     if mount_web:

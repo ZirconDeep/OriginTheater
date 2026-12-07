@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from server.engine import sources
 from server.engine.assembly import Assembly, PresetLoader, default_preset_loader
@@ -33,6 +33,7 @@ from server.engine.staging import Staging
 from server.engine.terminal import Terminal
 from server.engine.tool_calls import ToolExecutor
 from server.llm.client import assistant_message
+from server.tool_contract import PluginTool
 from server.world import effects, rounds
 from server.world import events as ev
 from server.world import log_state as ls
@@ -50,11 +51,15 @@ class GenerationRunner:
         *,
         client_factory: ClientFactory | None = None,
         preset_loader: PresetLoader | None = None,
+        plugin_tools: Mapping[str, PluginTool] | None = None,
     ) -> None:
         self.runs = RunRegistry()
         staging = Staging(locks)
         self.staging = staging
-        self.tools = ToolExecutor(staging)
+        self.tools = ToolExecutor(
+            staging,
+            plugin_tools,
+        )
         self.terminal = Terminal(locks)
         self.assembly = Assembly(preset_loader or default_preset_loader)
         self.model = ModelCaller(client_factory or default_client_factory, self.tools.tool_defs)
@@ -189,7 +194,7 @@ class GenerationRunner:
                 await self.terminal.finish_cancelled(request, state, handle)
                 return
             wire_content = reply.wire_content
-            plan = self.tools.split_calls(reply.calls)
+            plan, plugin_calls = self.tools.split_calls(reply.calls)
             await self.staging.stage_events(
                 request,
                 state,
@@ -247,6 +252,10 @@ class GenerationRunner:
             await self.tools.run_failures(request, state, handle, plan)
             await self.tools.run_reads(request, state, handle, plan)
             if handle.cancel_event.is_set():
+                reorder_step_tool_messages(state.messages, tool_start, call_ids)
+                await self.terminal.finish_cancelled(request, state, handle)
+                return
+            if await self.tools.run_plugin_tools(request, state, handle, plugin_calls):
                 reorder_step_tool_messages(state.messages, tool_start, call_ids)
                 await self.terminal.finish_cancelled(request, state, handle)
                 return

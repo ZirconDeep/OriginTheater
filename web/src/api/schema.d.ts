@@ -500,6 +500,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plugins */
+        get: operations["list_plugins_api_plugins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{plugin_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Plugin */
+        put: operations["put_plugin_api_plugins__plugin_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{plugin_id}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Plugin Action */
+        post: operations["run_plugin_action_api_plugins__plugin_id__actions__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{plugin_id}/actions/{action}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Plugin Action
+         * @description Ask a running button action to stop.
+         *
+         *     The request that started it then ends as cancelled, unless the handler
+         *     finished in the very same moment. The ask names the same plugin, action,
+         *     world and round the button did, so it reaches a run that another tab or
+         *     an earlier page started.
+         */
+        post: operations["cancel_plugin_action_api_plugins__plugin_id__actions__action__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/{world_id}/{interaction_id}/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Media */
+        get: operations["read_media_api_media__world_id___interaction_id___filename__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1002,6 +1095,148 @@ export interface components {
             player_entity: string | null;
         };
         /**
+         * PluginActionRequest
+         * @description Run a button action.
+         *
+         *     A button on a story round names the world and the round; a button on the
+         *     plugin's settings page belongs to no round and sends neither.
+         */
+        PluginActionRequest: {
+            /** World Id */
+            world_id?: string | null;
+            /** Round */
+            round?: number | null;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            };
+        };
+        /** PluginActionResponse */
+        PluginActionResponse: {
+            /** Text */
+            text?: string | null;
+            /** Media */
+            media?: components["schemas"]["PluginMedia"][];
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * PluginButton
+         * @description An action the author can click; ``parameters`` is the form's schema.
+         */
+        PluginButton: {
+            /** Action */
+            action: string;
+            /** Label */
+            label: string;
+            /**
+             * Placement
+             * @enum {string}
+             */
+            placement: "round" | "settings";
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * PluginCancelRequest
+         * @description Stop a button action that is running: the world and round it was started with.
+         */
+        PluginCancelRequest: {
+            /** World Id */
+            world_id?: string | null;
+            /** Round */
+            round?: number | null;
+        };
+        /** PluginCancelResponse */
+        PluginCancelResponse: {
+            /**
+             * Requested
+             * @default true
+             */
+            requested: boolean;
+        };
+        /**
+         * PluginExposed
+         * @description An action other plugins may ask the host to run.
+         */
+        PluginExposed: {
+            /** Action */
+            action: string;
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * PluginField
+         * @description One setting of a plugin, rendered by the host on the settings page.
+         */
+        PluginField: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "secret" | "number" | "switch" | "select" | "model";
+            /** Default */
+            default?: unknown;
+            /** Options */
+            options?: string[];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /**
+         * PluginListItem
+         * @description One plugin on the settings page: switch, runtime state and settings.
+         *
+         *     ``enabled`` is the author's switch (effective after a restart), ``active``
+         *     is whether the plugin is active in this process. Secrets in ``settings``
+         *     are emptied, each with a ``<key>_hint`` beside it. ``exposed`` names the
+         *     actions other plugins may ask the host to run.
+         */
+        PluginListItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Active */
+            active: boolean;
+            /** Has Settings Component */
+            has_settings_component: boolean;
+            /** Error */
+            error?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["PluginField"][];
+            /** Secret Keys */
+            secret_keys?: string[];
+            /** Required Settings */
+            required_settings?: string[];
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** Buttons */
+            buttons?: components["schemas"]["PluginButton"][];
+            /** Tool Actions */
+            tool_actions?: string[];
+            /** Exposed */
+            exposed?: components["schemas"]["PluginExposed"][];
+        };
+        /**
          * PluginMedia
          * @description A media file a plugin produced for one story round.
          */
@@ -1012,6 +1247,23 @@ export interface components {
             type: string;
             /** Plugin */
             plugin: string;
+        };
+        /**
+         * PluginUpdateRequest
+         * @description Switch a plugin and merge settings; a key left out keeps its value.
+         */
+        PluginUpdateRequest: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** PluginsListResponse */
+        PluginsListResponse: {
+            /** Plugins */
+            plugins: components["schemas"]["PluginListItem"][];
         };
         /**
          * PresetNode
@@ -2942,6 +3194,227 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PromptPreviewResponse"];
                 };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_plugins_api_plugins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginsListResponse"];
+                };
+            };
+        };
+    };
+    put_plugin_api_plugins__plugin_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginListItem"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_plugin_action_api_plugins__plugin_id__actions__action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginActionResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Operation failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_plugin_action_api_plugins__plugin_id__actions__action__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginCancelResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_media_api_media__world_id___interaction_id___filename__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+                interaction_id: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description World, change set or history node not found */
             404: {

@@ -1,39 +1,72 @@
-"""Tool calls: the built-in tools a reply asks for.
+"""Tool calls: the built-ins and the plugin tools a reply asks for.
 
-The executor owns the declared tool list sent to the model, parses a reply's
-calls, and answers each one in the log. Writes fold into one change set.
+The executor owns the declared tool list sent to the model, splits a reply's
+calls, and answers each one in the log. Writes fold into one change set; a
+plugin call is answered with its text and never folds into a change set.
 """
 
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
+import re
 import traceback
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from server.engine.interaction import LoopFailure, LoopState, Request
 from server.engine.messages import result_message
-from server.engine.runs import RunHandle
+from server.engine.runs import RunHandle, race_cancel
 from server.engine.staging import Staging
 from server.llm import prompts, tools
+from server.tool_contract import PluginTool, PluginToolError, ToolScope
 from server.world import effects, files
 from server.world import events as ev
 
 logger = logging.getLogger(__name__)
 
+# ``<plugin id>__<action>``: the separator keeps a plugin off the built-ins' names.
+PLUGIN_NAME = re.compile(r"[A-Za-z0-9_-]+__[A-Za-z0-9_-]+")
+
 
 class ToolExecutor:
     """Runs a reply's tools and answers every call in the log."""
 
-    def __init__(self, staging: Staging) -> None:
+    def __init__(
+        self,
+        staging: Staging,
+        plugin_tools: Mapping[str, PluginTool] | None = None,
+    ) -> None:
         self._staging = staging
-        self.tool_defs: list[dict] = list(tools.TOOL_DEFS)
+        self._plugin_tools: dict[str, PluginTool] = dict(plugin_tools or {})
+        # A bad name would break every model request, since the list is sent
+        # each time: refuse it once, here.
+        for name, tool in self._plugin_tools.items():
+            if tool.name != name or len(name) > 64 or PLUGIN_NAME.fullmatch(name) is None:
+                raise ValueError(f"a plugin tool must be named <plugin id>__<action>, got {name!r}")
+        # Built once: plugins are enabled or disabled across a restart, never
+        # while the process runs, so the declared list cannot change mid-loop.
+        self.tool_defs: list[dict] = [
+            *tools.TOOL_DEFS,
+            *(tool.schema() for tool in self._plugin_tools.values()),
+        ]
 
-    def split_calls(self, calls: Sequence[tools.NativeCall]) -> tools.ParsedPlan:
-        """Parse a reply's calls into the built-in tool plan."""
-        return tools.plan_from_calls(calls)
+    def split_calls(
+        self, calls: Sequence[tools.NativeCall]
+    ) -> tuple[tools.ParsedPlan, list[tools.NativeCall]]:
+        """Split a reply's calls into the built-in plan and the plugin calls.
+
+        Plugin calls are split off the reply itself, before the dispatch that
+        follows: an unusable call reaches the plan without its arguments, and
+        the label of a plugin call is built from them.
+        """
+        builtin_plan = tools.plan_from_calls(
+            [call for call in calls if call.name not in self._plugin_tools]
+        )
+        plugin_calls = [call for call in calls if call.name in self._plugin_tools]
+        return builtin_plan, plugin_calls
 
     def _tool_event(
         self,
@@ -200,6 +233,106 @@ class ToolExecutor:
         if events:
             await self._staging.stage_events(request, state, events)
             state.messages.extend(messages)
+
+    async def run_plugin_tools(
+        self,
+        request: Request,
+        state: LoopState,
+        handle: RunHandle,
+        calls: Sequence[tools.NativeCall],
+    ) -> bool:
+        """Run this reply's plugin calls one after another, each answered in the log.
+
+        Returns True when the interaction was cancelled: the call that was
+        running has its failed result recorded, the calls after it never
+        started, and the caller finishes the interaction as cancelled. The
+        pair of events is staged only once the call is over (answered, failed
+        or cancelled): the thread reads a call without a result as a success.
+        """
+        if not calls:
+            return False
+        for call in calls:
+            if handle.cancel_event.is_set():
+                return True
+            await self._run_plugin_tool(request, state, handle, call)
+        return handle.cancel_event.is_set()
+
+    async def _run_plugin_tool(
+        self, request: Request, state: LoopState, handle: RunHandle, call: tools.NativeCall
+    ) -> None:
+        """Answer one plugin call: its pair of events goes to the log whatever happened."""
+        tool = self._plugin_tools[call.name]
+        self._tool_event(
+            handle,
+            state,
+            "started",
+            call.name,
+            call.call_id,
+            None,
+            summary=args_label(call.arguments),
+        )
+        scope = ToolScope(
+            world_id=request.ctx.world_id,
+            world_dir=request.ctx.world_dir,
+            interaction_id=request.interaction_id,
+            round=request.round_no,
+            cancel=handle.cancel_event,
+        )
+        error: str | None = None
+        plugin_output: object = None
+        try:
+            # Deep-copy arguments so a plugin mutating nested values cannot alter tool_call logs.
+            plugin_output, _ = await race_cancel(
+                handle, tool.run(copy.deepcopy(call.arguments), scope)
+            )
+        except PluginToolError as exc:
+            # The plugin chose this text for the author: the log keeps it whole.
+            error = str(exc) or type(exc).__name__
+        except Exception as exc:  # noqa: BLE001 - the message may carry a secret; keep the class only
+            error = type(exc).__name__
+            logger.warning("Plugin tool %s raised %s at %s", call.name, error, where(exc))
+        # However the call ended, the cancel signal decides the rest of the
+        # reply: a call that raised on the cancel ends the interaction just
+        # like one that answered on it.
+        cancelled = handle.cancel_event.is_set()
+        text: str | None = None
+        if error is None:
+            if cancelled and plugin_output is None:
+                error = "cancelled"
+            elif not isinstance(plugin_output, str):
+                error = f"plugin returned {type(plugin_output).__name__}, not text"
+            else:
+                text = plugin_output
+        # The log keeps the whole answer; the model gets its end (``result_message``).
+        ok = error is None
+        summary = (
+            f"{call.name} ({len(text)} chars)"
+            if text is not None
+            else f"{call.name}: {short_error_label(error)}"
+        )
+        events = self._tool_events(
+            request,
+            state,
+            name=call.name,
+            call_id=call.call_id,
+            args=call.arguments,
+            ok=ok,
+            summary=summary,
+            content=text,
+            error=error,
+        )
+        await self._staging.stage_events(request, state, events)
+        state.messages.append(result_message(events[-1]))
+        self._tool_event(
+            handle,
+            state,
+            "completed",
+            call.name,
+            call.call_id,
+            None,
+            summary=summary,
+            ok=ok,
+        )
 
     async def run_writes(
         self,
