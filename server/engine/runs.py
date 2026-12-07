@@ -195,7 +195,9 @@ async def race_cancel(handle: RunHandle, awaitable: Awaitable[object]) -> tuple[
         if task in done:
             return task_value(task), handle.cancel_event.is_set()
         abandoned = not await settle(task)
-        if task.done() and not task.cancelled():
+        if abandoned:
+            task.add_done_callback(_log_abandoned)
+        elif task.done() and not task.cancelled():
             task.exception()  # consume to avoid asyncio's "never retrieved" log
         return None, True
     finally:
@@ -204,6 +206,14 @@ async def race_cancel(handle: RunHandle, awaitable: Awaitable[object]) -> tuple[
             await waiter
         if not task.done() and not abandoned:
             await settle(task)
+
+
+def _log_abandoned(done: asyncio.Future) -> None:
+    if done.cancelled():
+        return
+    err = done.exception()
+    if err is not None:
+        logger.warning("An abandoned cancelled task ended with %s", type(err).__name__)
 
 
 def task_value(task: asyncio.Future) -> object:

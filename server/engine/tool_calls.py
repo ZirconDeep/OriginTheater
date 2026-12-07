@@ -238,6 +238,9 @@ class ToolExecutor:
             except UnicodeDecodeError:
                 return None
 
+        def file_exists(path: str) -> bool:
+            return capture_bytes(path) is not None
+
         def apply_sync(op):
             return files.apply_one(
                 applied_effects,
