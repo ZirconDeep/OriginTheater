@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node --test --test-timeout=4000",
+    "smoke": "npx --yes tsx@4.23.15 --tsconfig tsconfig.app.json smoke/plugin-pages.tsx",
     "preview": "vite preview"
   },
   "dependencies": {
