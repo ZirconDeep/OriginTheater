@@ -193,4 +193,4 @@ stale_after: "2027-05-31T00:00:00Z"
 
 不做的：D09 随删除接口（可后置）。
 
-关联：[插件系统](/plans/plugin-system.md)、图像插件、朗读插件、子代理插件、[Key Decisions](/decisions/key-decisions.md) D34、D36、[MVP Stages](/plans/mvp-stages.md)。
+关联：[插件系统](/plans/plugin-system.md)、[子代理插件](/plans/plugin-subagent.md)、[Key Decisions](/decisions/key-decisions.md) D34、D36、[MVP Stages](/plans/mvp-stages.md)。

@@ -8,7 +8,7 @@ stale_after: "2027-03-15T00:00:00Z"
 
 # Plugin Framework
 
-一个插件是 `server/plugins/<id>/` 下的一个 Python 包，入口是 `register(host)`。宿主（`server/plugins/host.py`，拆出 `errors.py` / `declarations.py` / `media.py` / `context.py` / `loader.py`）在应用启动时导入每个包、调用 `register`、收集声明；引擎只收到一张「工具名 → 登记项」的映射，不知道插件的存在；共享登记契约（`PluginTool` / `ToolScope` / `PluginToolError`）在 `server/tool_contract.py`，执行段在 `server/engine/tool_calls.py`。内置插件将基于该宿主与六种插座逐个接入（尚未实现）。裁定见 [Key Decisions](/decisions/key-decisions.md) 的 D34、D35、D36；阶段与取舍见[插件系统计划](/plans/plugin-system.md)。
+一个插件是 `server/plugins/<id>/` 下的一个 Python 包，入口是 `register(host)`。宿主（`server/plugins/host.py`，拆出 `errors.py` / `declarations.py` / `media.py` / `context.py` / `loader.py`）在应用启动时导入每个包、调用 `register`、收集声明；引擎只收到一张「工具名 → 登记项」的映射，不知道插件的存在；共享登记契约（`PluginTool` / `ToolScope` / `PluginToolError`）在 `server/tool_contract.py`，执行段在 `server/engine/tool_calls.py`。内置插件目前有子代理（`server/plugins/subagent/`：一个全新的模型会话，导演经工具 `subagent__run` 请它办事，别的插件经「调用」插座请它，见[子代理插件](/plans/plugin-subagent.md)）。裁定见 [Key Decisions](/decisions/key-decisions.md) 的 D34、D35、D36；阶段与取舍见[插件系统计划](/plans/plugin-system.md)。
 
 # 依赖方向
 
