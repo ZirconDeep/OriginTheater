@@ -8,7 +8,7 @@ stale_after: "2027-03-31T00:00:00Z"
 
 # 当前语义（v3，2026-11-08 起）
 
-- 编辑锚点是节点归属的交互中的首条 `user` 事件（commit 末尾 `Interaction-Id` trailer → 事件 `interaction_id`）；每个交互一个 Git 节点，节点数等于用户输入次数。没有归属的节点不可编辑。
+- 编辑锚点是节点归属的交互中的首条 `user` 事件（commit 末尾 `Interaction-Id` trailer → 事件 `interaction_id`）；每个交互一个 Git 节点，节点数等于用户输入次数。没有归属的节点不可编辑（2026-12-15 修订）。
 - 请求只带 `{node, text}`；服务端从原事件推导入口：`story` 走剧情生成，`director` 走导演对话。
 - 玩家角色可选；入口、批准、编辑重发与引擎均无 `no_player` 门禁。
 - 事件不再存储 `target`/`scope`，`approved` 不再含 `base_node`；交互性质与展示用 `target` 按内容推导。

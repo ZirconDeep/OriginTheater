@@ -51,6 +51,6 @@ plot/
 
 # Git Semantics
 
-Git commit 是统一叙事历史节点。交互节点在 commit 消息末尾只带一行 `Interaction-Id: <32 位小写 hex>`，与事件自带 `interaction_id` 一起建立提交与交互的唯一关联；提交主题只作记录，统一为 `round-<两位轮号> #<轮内交互序号> · <用户输入摘要>`（无用户文本只到 `#N`），轮内序号在创建时写入 `user` 事件的 `interaction_no`。不再有 `category`/轮号/动作展示元数据，也不从主题前缀或变更路径归类。回退移动当前线路并允许后续无引用对象被垃圾回收；分支保留原线路并从目标节点创建新线路。OKF 内容不维护 `branches/` 概念。
+Git commit 是统一叙事历史节点。交互节点在 commit 消息末尾只带一行 `Interaction-Id: <32 位小写 hex>`，与事件自带 `interaction_id` 一起建立提交与交互的唯一关联；提交主题只作记录，统一为 `round-<两位轮号> #<轮内交互序号> · <用户输入摘要>`（无用户文本只到 `#N`），轮内序号在创建时写入 `user` 事件的 `interaction_no`。不再有 `category`/轮号/动作展示元数据，也不从主题前缀或变更路径归类（2026-12-15 修订）。回退移动当前线路并允许后续无引用对象被垃圾回收；分支保留原线路并从目标节点创建新线路。OKF 内容不维护 `branches/` 概念。
 
-关联：System Overview、Glossary。
+关联：[System Overview](/architecture/system-overview.md)、[Glossary](/glossary.md)。

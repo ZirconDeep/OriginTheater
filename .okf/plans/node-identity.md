@@ -65,7 +65,7 @@ Interaction-Id: <interaction_id>
 
 节点标签与详情标题直接使用已有的 `subject`，空主题才退回短 sha。把 `subject || short` 提成可单测的纯 helper；标签加最大宽度和省略号（历史树列宽固定 132px，长主题不能溢出），详情标题已经是 subject 后不再重复显示同一个 subject 段落。保留 `sha`、`short`、`subject`、`at`、`parents`、`tips`、`branch_point`；`parents` 来自提交，`tips` / `branch_point` 从分支引用和提交图计算，仍只在读取时派生，`subject` 只显示不做分类。
 
-## N4 `history.py` 拆分
+## N4 `history.py` 拆分（2026-12-16 已作为独立后续完成）
 
 模块拆分、删除转发门面和全仓导入迁移是独立的结构整理，不是修好节点归属的前提。本轮当时保留 `history.py`；其后按 [历史推导模块拆分](/plans/history-split.md) 拆为 `events/`、`log_state.py`、`attribution.py`、`views.py` 并删除门面。
 
@@ -83,7 +83,7 @@ Interaction-Id: <interaction_id>
 - **元数据删除**：历史图测试只断言拓扑、父节点、tips、分支点与提交字段；API 响应不再含三个字段并断言其不存在；`test_history_api.py` 自己原带的 category 断言随该 API 提交一起删。历史树单测夹具删除旧字段；标签 helper 覆盖空/长主题；确认长主题样式不溢出。重新生成 OpenAPI TypeScript 类型（别误删其它 payload 的 `round` 等字段），清理生成文件里对应字段。
 - 后端全量 `pytest`、`ruff check .`；前端 `oxlint`、`vite build`、`node --test`。
 
-# 结果
+# 结果（2026-12-15）
 
 已实现：由 `server/world/node_link.py` 负责 `Interaction-Id` 编解码与校验，`effects.finalize_interaction` 统一生成并校验 trailer；`interaction_nodes` 与按线路/tip 的归属缓存取代原 `event_nodes` 与行数反推；`NodeMeta` 及图/API/TypeScript/前端标签的展示元数据已全部移除。后续 `history.py` 已按 [历史推导模块拆分](/plans/history-split.md) 拆分为 `events/`、`log_state.py`、`attribution.py`、`views.py`；旧世界无 trailer 的提交不迁移、不归属。
 

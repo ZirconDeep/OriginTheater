@@ -12,7 +12,7 @@ stale_after: "2027-06-30T00:00:00Z"
 
 现在的生成是编码 agent 的执行模型：**多步循环 + 原生工具调用 + 多次变更集**。AI 每轮可以提交一组修改，作者批准后立即写入工作区，循环继续；同一轮可以多次批准，不再要求「一次改完」。
 
-
+（2026-12-11：生成层按职责拆分到 `server/engine/` 的多个模块，本页其余部分描述 R2 当时的落点，符号的现名与位置以 [Module Relationships](/architecture/module-relationships.md) 为准。）
 
 ## 裁定
 
@@ -100,7 +100,7 @@ stale_after: "2027-06-30T00:00:00Z"
 - 一次交互可以有多组变更集、多次批准；
 - 取消/失败时已应用的内容自然随该节点提交。
 
-提交主题统一为 `round-<两位轮号> #<轮内交互序号> · <用户输入摘要>`（无用户文本时只到 `#N`），不再按内容写 `advance`/`world: update`/`reply` 等动作；`interaction_no` 在交互创建时写入 `user` 事件。提交消息末尾另有一行 `Interaction-Id: <32 位小写 hex>`（由 `effects.finalize_interaction` 从终止记录统一生成并校验）；节点归属按事件自带的 `interaction_id` 查这行，不再数日志行或根据提交主题/路径推导节点类别。
+提交主题统一为 `round-<两位轮号> #<轮内交互序号> · <用户输入摘要>`（无用户文本时只到 `#N`），不再按内容写 `advance`/`world: update`/`reply` 等动作（2026-12-15 修订，见 D37）；`interaction_no` 在交互创建时写入 `user` 事件。提交消息末尾另有一行 `Interaction-Id: <32 位小写 hex>`（由 `effects.finalize_interaction` 从终止记录统一生成并校验）；节点归属按事件自带的 `interaction_id` 查这行，不再数日志行或根据提交主题/路径推导节点类别。
 
 ## AL-D8 提问是回复文字，不设提问工具
 
@@ -162,7 +162,7 @@ stale_after: "2027-06-30T00:00:00Z"
 
 原规则：一组变更集只改概念（`world`）、另一组写正文（`round`），整轮只有一个节点与一个提交主题，因此 scope/target 属于整个交互，由第一组变更集冻结，后续不相容即 `failed(protocol)`。
 
-**2026-11-08 修订（用户裁定）**：scope/target 从事件模型与运行时状态中删除。交互的性质直接由**实际写了什么**推导——变更集是否包含本轮 `narrative.md`；提交主题自 统一为序号 + 输入摘要、不再按内容决定动作（见 D37）；玩家角色不再是推进的前提。这样「先维护世界、再推进剧情」不再被判失败，也不再需要冻结核验。事件里的旧 `scope`/`target` 字段保留在旧行中、读取时忽略。
+**2026-11-08 修订（用户裁定）**：scope/target 从事件模型与运行时状态中删除。交互的性质直接由**实际写了什么**推导——变更集是否包含本轮 `narrative.md`；提交主题自 2026-12-15 起统一为序号 + 输入摘要、不再按内容决定动作（见 D37）；玩家角色不再是推进的前提。这样「先维护世界、再推进剧情」不再被判失败，也不再需要冻结核验。事件里的旧 `scope`/`target` 字段保留在旧行中、读取时忽略。
 
 ## AL-D14 轮号与首条 `user` 由「未闭合交互」决定
 
@@ -215,7 +215,7 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 
 | 工具 | 语义 | 为什么不能合并 |
 |---|---|---|
-| `read(path, offset?, limit?)` | 按行分页读取：每页不超过 8000 字符、保留行尾，没读完时页尾写明从第几行继续（[D35](/decisions/key-decisions.md)）；路径逃逸/隐藏段等按既有规则拒绝 | 文件读取，与目录读取分开 |
+| `read(path, offset?, limit?, char_offset?, max_chars?)` | 按行分页读取：默认每页不超过 8000 字符、保留行尾；可用 `max_chars` 按需调大，不设硬上限。普通行整行分页；页首行在当前页预算内放不下时（页尾也占同一字符预算）不丢弃，页尾给出同行的 `char_offset` 继续读本行（[D35](/decisions/key-decisions.md)）；路径逃逸/隐藏段等按既有规则拒绝 | 文件读取，与目录读取分开 |
 | `list(path)` | 列出一层目录（子目录以 `/` 结尾），用于发现世界结构；不递归、不检索 | 与 `read` 分开：目录列表与文件读取的失败语义不同；其他 agent 同样把 Read 与 LS/Glob 分开 |
 | `write(path, content)` | 用完整内容创建或整体覆盖文件；适合新文件与整体重写 | 与 `edit` 的校验不同（创建/覆盖 vs 唯一匹配替换），合并只会引入 mode 参数并混淆失败原因 |
 | `edit(path, old, new)` | 把文件中**恰好出现一次**的 `old` 替换为 `new`；0 次或多次命中即丢弃并回灌原因 | 同上；opencode / Claude Code 也保留 write + edit（str_replace）两个工具 |
@@ -226,7 +226,7 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 - 路径归一化（`normalize_path`）：`/` 与 `.` 都表示世界根；前导 `./`、尾随斜杠与反斜杠被归一化；`..` 直接拒绝。隐藏段、盘符、`world.json` 等仍由世界层校验拒绝——包含判定始终是世界层的职责；世界外的绝对路径只在作者授权后对 `read`/`list` 放行（D32）。
 - 不可用的调用（未知工具、缺少必填参数或参数类型不符、路径带 `..`）不让整次回复失败：每个调用都得到恰好一条 `role:"tool"` 结果，`ok=false` 并写明原因，循环继续。
 - 同一回复内的调用按数组顺序执行，读/列先于写；不做并发执行（本地单用户，顺序更可预测）。
-- `READ_CHAR_LIMIT = 8000`（读文件按行分页的上限，页尾写明从第几行继续；交互历史记完整结果，插件结果交给模型时留尾部——2026-12-03，[D35](/decisions/key-decisions.md)），`LIST_ENTRY_LIMIT = 200`（带剩余计数）；
+- `READ_CHAR_LIMIT = 8000`（读文件与插件结果默认的字符上限；读文件可用 `max_chars` 按需调大、不设硬上限；普通行整行分页，页首行在当前页预算内放不下时用 `char_offset` 续读本行；交互历史记完整结果，插件结果交给模型时仍留尾部，[D35](/decisions/key-decisions.md)），`LIST_ENTRY_LIMIT = 200`（带剩余计数）；
 - `list` 只列一层，`list(".")` 是世界根，`list("characters/")` 也接受；
 - 隐藏路径在**解析前与解析后**都不可见（覆盖 Windows 8.3 短名与 junction），`:` 直接拒绝（避免盘符相对路径与 NTFS ADS），符号链接一律拒绝；路径段带首尾点/空格或 Windows 设备名也拒绝（否则 `lore./x.md` 会与记录的路径不一致，破坏哈希豁免）；
 - 非 UTF-8 文件按「不可读」处理，不抛异常（否则一个外部生成的文件会让 `/tree` 与生成 500）；
@@ -280,10 +280,10 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 | `server/llm/tools.py` | `ReadOp`/`ListOp`/`WriteOp`/`EditOp`/`DeleteOp`（各带 `call_id`）、`NativeCall`/`CallFailure`/`ParsedPlan`、五个工具的 schema（`TOOL_DEFS`）、路径归一化、`plan_from_calls`（不可用调用转 `CallFailure`） |
 | `server/llm/client.py` | `ModelReply(raw, text, calls)`、`chat(messages, *, tools=...)`、`tool_calls` 校验、把归咎工具能力的 4xx 归类为「不支持原生工具调用」 |
 | `server/llm/prompts.py` | 工具规则素材 `_TOOL_RULES`（只讲规则、不含语法）、`change_set_message`（带标签的变更集反馈）、标签中立化 |
-| `server/engine/` | `interaction.py`：`_Request` + `_LoopState`（现 `Request` / `LoopState`）；`generation.py`：while 循环、入口、`_resume_request`；`tool_calls.py`：工具执行；`messages.py`：`_result_message`（活循环与重放共用的工具消息）与重放；`runs.py`：粘性取消与取消竞速；`model_call.py`：模型调用；`staging.py`：暂存与应用；`terminal.py`：终止与提交；`assembly.py`：装配与重放 |
+| `server/engine/`（2026-12-11 起按职责拆分） | `interaction.py`：`_Request` + `_LoopState`（现 `Request` / `LoopState`）；`generation.py`：while 循环、入口、`_resume_request`；`tool_calls.py`：工具执行；`messages.py`：`_result_message`（活循环与重放共用的工具消息）与重放；`runs.py`：粘性取消与取消竞速；`model_call.py`：模型调用；`staging.py`：暂存与应用；`terminal.py`：终止与提交；`assembly.py`：装配与重放 |
 | `server/engine/approval.py` | `require_pending`、`stale`、`applied_so_far`、`render`（`target` 按内容计算） |
 | `server/world/events/` | v3 事件与构造器、常量、`AppOwned`、`ordered_events` 与读取缓存 |
-| `server/world/{log_state,attribution,views}.py` | 状态与已应用净效果、节点归属、对话/轮流/历史图 |
+| `server/world/{log_state,attribution,views}.py` | 状态与已应用净效果、节点归属、对话/轮流/历史图（2026-12-16 从 `history.py` 拆分） |
 | `server/world/effects.py` | `apply_change_set`（应用不提交，返回新 `AppOwned`）、`finalize_interaction`（终止提交）、哈希豁免 |
 | `server/world/commit.py` | `app_owned_state`、`workspace_dirty`、`finalize`、`Operation(applied, require, claim)` |
 | `server/world/files/` | `apply_one`/`finalize`、`contained_dir`、`tool_read`/`tool_list` |
@@ -296,8 +296,8 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 
 | 组 | 覆盖 |
 | --- | --- |
-| 工具调用映射 | 五个工具各映射为对应操作、同轮先读后写、路径归一化（`/`、`./x`、尾随斜杠、反斜杠）、不可用调用回灌 `ok=false`（未知工具、缺参数、`..`）、`list(".")` 与尾随斜杠、路径逃逸、8.3 短名/盘符、读按行分页（起始行、行数）、变更集反馈框架的标签中立化（含大小写） |
-| 循环 | 读→写→批准→读回→再写→终止；写→删→写；同轮读写；无工具调用三分支；净效果为空不进批准态；60 轮无预算截断 |
+| 工具调用映射 | 五个工具各映射为对应操作、同轮先读后写、路径归一化（`/`、`./x`、尾随斜杠、反斜杠）、不可用调用回灌 `ok=false`（未知工具、缺参数、`..`）、`list(".")` 与尾随斜杠、路径逃逸、8.3 短名/盘符、读按行分页（起始行、行数）、页首行按 `char_offset` 续读与 `max_chars` 正整数校验（不设硬上限）、变更集反馈框架的标签中立化（含大小写） |
+| 循环 | 读→写→批准→读回→再写→终止；写→删→写；同轮读写；无工具调用三分支；净效果为空不进批准态；60 轮无预算截断（2026-12-14 补记：重复输出守卫已取消，不再单列） |
 | 变更集 | 单轮多写折叠；净效果与 `world/files/ops.py`、`world/effects.py` 语义一致；批准即应用不提交；拒绝即结束；两组变更集分别批准仍只产生一个节点 |
 | 续行与重放 | 批准后续行时重放消息序列与活循环完全一致（assistant、`role:"tool"` 与变更集反馈）；重放带真实工具名；重复的调用 id 跨步不串扰 |
 | 取消与失败 | 生成中取消；**取消与回复同批就绪**；**spawn 后立即取消不丢失**；等待中取消；已应用内容随失败节点提交；手改后仍可结算；取消后可开启新交互 |
@@ -313,7 +313,7 @@ W0 版本化构造器 → W1 工具 schema 与文件工具 → W2 `AppOwned` + �
 
 - 提问工具（提问走回复文字并结束本轮，AL-D8）；
 - 引入 Agent 框架（见下节）；
-- ~~流式输出~~；
+- ~~流式输出~~（2026-11-30 交付，见 [Key Decisions](/decisions/key-decisions.md) D33；2026-12-18 起页面靠轮询 `/run` 取得正在流出的内容）；
 - v2 事件兼容层（旧行忽略，不迁移）；
 - 工具级权限弹窗（批准只发生在变更集粒度）；
 - 递归目录列举、批量读取、grep 类检索、代码执行；

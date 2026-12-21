@@ -27,12 +27,12 @@ stale_after: "2027-04-30T00:00:00Z"
 
 | 用例 | 前置与输入 | 期望可观测结果 |
 |---|---|---|
-| M3-A01 高 | 有若干推进轮与一次世界更新；请求节点列表 | 节点按发生顺序返回（旧→新），每条含 sha/短 sha/主题/时间/parents/tips/branch_point，不含 category/round/action |
-| M3-A02 ~~高~~ | 同上 | 节点不再携带轮号/类别，原「按轮分组/元数据」用例删除；剧情轮由事件与 `round_entries` 推导，不在节点列表元数据中分组 |
-| M3-A03 ~~中~~ | 手工制造提交主题无前缀的节点 | 不再按主题或路径归类；无 `Interaction-Id` trailer 的人工提交只是无交互归属的普通 Git 节点，不报错 |
+| M3-A01 高 | 有若干推进轮与一次世界更新；请求节点列表 | 节点按发生顺序返回（旧→新），每条含 sha/短 sha/主题/时间/parents/tips/branch_point，不含 category/round/action（2026-12-15 修订） |
+| M3-A02 ~~高~~ | 同上 | 2026-12-15 修订：节点不再携带轮号/类别，原「按轮分组/元数据」用例删除；剧情轮由事件与 `round_entries` 推导，不在节点列表元数据中分组 |
+| M3-A03 ~~中~~ | 手工制造提交主题无前缀的节点 | 2026-12-15 修订：不再按主题或路径归类；无 `Interaction-Id` trailer 的人工提交只是无交互归属的普通 Git 节点，不报错 |
 | M3-A04 中 | 反复 GET 节点列表与分支列表 | 不产生 commit、不写记录、不改 ref |
 | M3-A05 中 | 分支点存在（某节点分出其他线路） | 节点条目标记 `branch_point`；不影响顺序与分组 |
-| M3-A06 ~~中~~ | 手工制造同时改轮目录与世界路径的提交 | 主题前缀/路径兜底归类已删除，本用例删除；无 trailer 的提交不关联交互 |
+| M3-A06 ~~中~~ | 手工制造同时改轮目录与世界路径的提交 | 2026-12-15 修订：主题前缀/路径兜底归类已删除，本用例删除；无 trailer 的提交不关联交互 |
 
 ## B 回退（M3-D2）
 
@@ -129,7 +129,7 @@ stale_after: "2027-04-30T00:00:00Z"
 
 上表 A06、B11–B16、C09–C11、D07、E08–E09、F07–F08、G09–G12 与 A02/C05/E01/F01 的加强来自一次不参考实现的规格复审（依据 FR-6、NFR-2/3/4、DESIGN §3.1/§6.1–6.5 与 M3-D1–D8），三处原歧义定稿如下：
 
-- **混合路径提交归类**（A06）：~~主题前缀优先、变更路径兜底、取最小轮号~~。
+- **混合路径提交归类**（A06）：~~主题前缀优先、变更路径兜底、取最小轮号~~（2026-12-15 修订：节点展示元数据与主题/路径归类已删除，本裁定不再适用）。
 - **清理预览门禁**（E09）：预览是只读端点，**不受门禁**（生成中/待审批/脏工作区均可查看）；**执行**受门禁——生成中 `409 generating`、有待审批 `409 pending`，不要求工作区干净（M3-D6）。E05 表述同步为「执行前」。
 - **分支名边界**（C05）：契约 = Git ref 规则子集 + 64 字符上限 + 首尾空白 + Windows 敌对字符（含 `< > : " |`）+ Windows 保留设备名（`CON`/`PRN`/`AUX`/`NUL`/`COM1-9`/`LPT1-9`，含 `com1.txt` 形式）。设备名在 Windows 上会触发原始 `FileExistsError`，故按契约拒绝（`branch_name_error` 扩展实现）。
 
@@ -143,7 +143,7 @@ stale_after: "2027-04-30T00:00:00Z"
 
 | 组 | 当前覆盖位置 | 说明 |
 |---|---|---|
-| A 节点与分组 | `test_world_nodes.py`、`test_history_api.py`、`test_node_link.py` | graph/分支点、节点列表与 lines、整库节点、交互归属与非法/重复 trailer |
+| A 节点与分组 | `test_world_nodes.py`、`test_history_api.py`、`test_node_link.py` | graph/分支点、节点列表与 lines、整库节点、交互归属与非法/重复 trailer（2026-12-15 修订） |
 | B 回退 | `test_history_flow.py`、`test_history_api.py`、`test_world_nodes.py` | tip/离线/未知目标、门禁、指针、三者一致恢复、续写与 ref 不动 |
 | C 分支 | `test_history_flow.py`、`test_history_api.py`、`test_world_nodes.py` | 创建/重名/非法名/未知目标、两线独立、切回、复制内可用、分支点 |
 | D 切换线路 | `test_history_flow.py`、`test_history_api.py` | 重建与缺失、workspace 指针持久、模式与玩家不随线路 |
@@ -151,6 +151,6 @@ stale_after: "2027-04-30T00:00:00Z"
 | F 门禁 | `test_history_flow.py`、`test_history_api.py` | generating/pending/dirty、生成绑定原节点、跨线不串 |
 | G 契约、迁移与输入锚点 | `test_history_api.py`、`test_history_flow.py`、`test_world_nodes.py`、`test_edit_input.py` | 复制后历史一致、错误 details.reason、非法名/未知节点无副作用、编辑重发 |
 
-规格复审用例（A06、B11–B16、C09–C11、D07、E08–E09、F07–F08、G09–G12）仍由上述当前套件覆盖；。清理门禁在 `test_history_flow.py`，输入级锚点在 `test_edit_input.py`。
+规格复审用例（A06、B11–B16、C09–C11、D07、E08–E09、F07–F08、G09–G12）仍由上述当前套件覆盖；（2026-12-15：混合路径归类用例随元数据删除）。清理门禁在 `test_history_flow.py`，输入级锚点在 `test_edit_input.py`。
 
 分支名保留设备名修复：`server/world/git.py` 的 `branch_name_error` 拒绝 Windows 保留设备名（`CON`/`NUL`/`COM1`/`LPT9`/`con.txt` 等），由 `test_world_nodes.py` 与 `test_history_api.py` 锁定。

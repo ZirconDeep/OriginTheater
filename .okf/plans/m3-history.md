@@ -38,7 +38,7 @@ stale_after: "2027-04-30T00:00:00Z"
 
 # 决策（M3-D1 – M3-D8）
 
-- **M3-D1 节点与历史操作的提交语义**：节点 = commit，节点列表沿第一父链（本产品无合并提交）；不再有 `category`/轮号/动作展示元数据；交互节点在 commit 消息末尾带一行 `Interaction-Id: <32 位小写 hex>` 关联交互，事件按 `interaction_id` 归属。**历史操作（回退/分支/切换/GC）不产生叙事节点、不写 `director.jsonl`、不新增 commit**——Git ref 变化即事实源；这是对 FR-6.10「纯查看与历史操作是否创建节点」的裁定。
+- **M3-D1 节点与历史操作的提交语义**：节点 = commit，节点列表沿第一父链（本产品无合并提交）；不再有 `category`/轮号/动作展示元数据；交互节点在 commit 消息末尾带一行 `Interaction-Id: <32 位小写 hex>` 关联交互，事件按 `interaction_id` 归属（2026-12-15 修订：删除原主题前缀与变更路径兜底规则）。**历史操作（回退/分支/切换/GC）不产生叙事节点、不写 `director.jsonl`、不新增 commit**——Git ref 变化即事实源；这是对 FR-6.10「纯查看与历史操作是否创建节点」的裁定。
 - **M3-D3 分支语义**：从目标节点创建新 ref（= 目标 sha）并切换到新线路；原线路 ref 不动。分支名用户可命名，校验 Git ref 规则（非空、不含空白/`..`/`~^:?*[\\`、不以 `-`/`.`/`/` 开头或以 `.lock` 结尾）；重名 → `409 conflict(reason="branch_exists")`。目标节点默认为当前线路上的节点；**扩展**：允许对象库中任意 commit sha（含 GC 明细中的不可达 commit），用于回收前救回——此为对 FR-6.5「目标节点」的增强，记入偏离。重做路径 = 从更早节点分支（2026-10-12 重新生成移除后的既定回归）。
 - **M3-D4 线路切换**：HEAD 指向目标线路并全量重建工作区到该线 tip；`workspace.json.current_line` 更新。运行时状态：模式（`modes.json`）与玩家指针（`players.json`）按世界保存、不随线路变化；玩家实体在目标线不存在时指针悬空 → 既有「悬空视为未指定」语义自然生效。重启后状态保持（ref + 工作区即事实源）。
 - **M3-D5 冲突门禁（用户裁定）**：回退/分支/切换/GC 一律在世界锁内执行并要求——生成中 → `409 conflict(reason="generating")`；**有待审批方案 → `409 conflict(reason="pending")`（全部禁止，保持严格决策点）**；工作区脏（含已暂存）→ `409 conflict(reason="workspace_dirty")`。非法目标/名称 → `422`；目标不在对象库或不是 commit → `404/422`；切换目标线路不存在 → `404 not_found`。
@@ -48,12 +48,12 @@ stale_after: "2027-04-30T00:00:00Z"
 
 # 数据模型
 
-不新增独立记录文件（FR-6.4）；节点与交互的关联只在 commit 消息末尾一行 `Interaction-Id` trailer 中。`workspace.json` 仅 `current_line` 在分支/切换时更新（schema 不变）；`modes.json`/`players.json` 不变。
+不新增独立记录文件（FR-6.4）；节点与交互的关联只在 commit 消息末尾一行 `Interaction-Id` trailer 中（2026-12-15 修订）。`workspace.json` 仅 `current_line` 在分支/切换时更新（schema 不变）；`modes.json`/`players.json` 不变。
 
 ## 节点条目（API 派生）
 
 - `sha`（40 位）、`short`（8 位）、`subject`（提交主题首行）、`at`（commit_time ISO）；
-- ~~`category` / `round` / `action`~~：节点标签用提交主题（空主题退回 short）；不再暴露轮号或动作字段；
+- ~~`category` / `round` / `action`~~（2026-12-15 删除）：节点标签用提交主题（空主题退回 short）；不再暴露轮号或动作字段；
 - `parents`（父 sha 列表，通常 1 个）与 `tips`（该节点所属的线路名列表，非 tip 为空）——供前端做整库车道布局与分叉点判定（多于一个子节点的节点为分支点）；
 - 节点覆盖**完整库**（所有线路可达的 commit），非仅当前线路。
 
@@ -83,9 +83,9 @@ stale_after: "2027-04-30T00:00:00Z"
 # 模块实现要点
 
 - `world/git.py`：`walk_graph()`（遍历所有 ref 可达 commit，返回 sha/主题/时间/父列表/所属线路提示，供整库树）；`create_branch(name, sha)` 与分支名校验；`reset_hard(path, line)`（全量重建工作区到 ref tip，内部用 HEAD/ref 状态快照 + 失败恢复，复用 `head_state`/`restore_head`）；`move_ref(path, line, sha)`（回退）；`unreachable_objects(path)` 与 `run_gc(path)`（dulwich `find_unreachable_objects(include_reflogs=False)` / `garbage_collect(prune=True)`）。
-- `world/attribution.py` / `world/views.py`：`interaction_nodes` 读当前线第一父链 commit 消息末尾的 `Interaction-Id` trailer 建立 `interaction_id → sha`；`input_nodes` / `round_entries` 按交互 ID 取节点；整库图辅助（父列表/线路 tip/分支点判定）。`node_meta` 与日志 diff 归属已删除。
+- `world/attribution.py` / `world/views.py`（2026-12-16 由 `world/history.py` 拆分；状态推导在 `world/log_state.py`）：`interaction_nodes` 读当前线第一父链 commit 消息末尾的 `Interaction-Id` trailer 建立 `interaction_id → sha`；`input_nodes` / `round_entries` 按交互 ID 取节点；整库图辅助（父列表/线路 tip/分支点判定）。`node_meta` 与日志 diff 归属已删除（2026-12-15 修订）。
 - `interface/flow.py`：`views.round_entries`、`branches`、`rollback`、`branch_line`、`switch_line`、`gc_preview`、`gc_run` 编排；统一门禁（M3-D5/M3-D6）；成功后更新 `workspace.json.current_line`（分支/切换）并返回刷新载荷。
-- `engine`：无新任务；生成中状态查询复用 `GenerationRunner.is_generating`。运行时状态重置即 M3-D4 的指针语义（无需额外状态文件）。
+- `engine`：无新任务；生成中状态查询复用 `GenerationRunner.is_generating`（2026-12-11 起为 `runner.runs.is_generating`）。运行时状态重置即 M3-D4 的指针语义（无需额外状态文件）。
 - `api/history.py`（新增 router）+ `api/schemas.py`（Node/Branch/History/Gc 请求响应模型）；`web/openapi.json` 与 `schema.d.ts` 再生成。
 - `frontend`：`WorldHistoryView.tsx`（中间栏单栏整库世代树点线图；2026-11-13 由初版泳道图修订）——布局计算见 `web/src/lib/historyTree.ts`，SVG 贝塞尔连线、画布平移/缩放、点击节点弹卡展示标题/时间/短码/所属线路与回退/分支操作、顶部清理与返回剧情按钮及线路切换图例；`HistoryActions.tsx`（回退/分支小图标内联操作条，图标来自 `icons.tsx` 的内联 SVG）内联到剧情记录、导演记录与历史节点弹卡；清理对话框（预览统计 + 可清理节点明细 + 逐行「保留为线路」小图标 + 二次确认执行）；回退确认与分支命名对话；门禁禁用与提示（脏工作区由服务端 `409 workspace_dirty` 报错，展示不一致路径后重试）。`App.tsx` 增 `/worlds/:worldId/history` 路由（与 state 同外壳；2026-11-12 修订：外壳在状态/历史视图下不渲染导演栏），`AppNav` 增「世界历史」项，`api/client.ts` 增端点，文案全中文。
 
@@ -144,13 +144,13 @@ M3 已实现并通过评审（2026-10-14）：H0–H6 工作包全部落地，�
 | H0 | 设计与详细测试方案定稿（含前端设计三轮调整） |
 | H1 | `world`：整库图（全 ref 可达、拓扑序）、交互归属、分支名校验与创建、`checkout_line`（ref 移动 + 硬重置 + 失败恢复）、`changed_paths`、`is_ancestor`、`unreachable_summary`、`run_cleanup`；`test_world_nodes.py` |
 | H2 | `engine`/`interface`：`history_view`/`branches`/`rollback`/`branch_line`/`switch_line`/`cleanup_preview`/`cleanup_run` 与门禁；`session.set_line`；`loader.resolve_line` 改为以 HEAD 分支为准 |
-| H3 | `api`：history/branches/rollback/branch/switch/gc 端点、schema 与类型再生成；分支名 Windows 友好化与 64 字上限；中文契约对齐；每条剧情/导演记录附带其归属节点，`round_entries` 的 `node` 按交互映射取得 |
+| H3 | `api`：history/branches/rollback/branch/switch/gc 端点、schema 与类型再生成；分支名 Windows 友好化与 64 字上限；中文契约对齐；每条剧情/导演记录附带其归属节点（按 `interaction_id` 查当前线第一父链的 `Interaction-Id` trailer，按世界/线路/tip 缓存；2026-12-15 修订，删除 blame 式重建），`round_entries` 的 `node` 按交互映射取得 |
 | H4 | `web`：左栏「世界历史」、中间栏单栏整库树（初版泳道图，2026-11-13 修订为世代树点线图与节点弹卡）、剧情/导演记录内联回退/分支小图标、轮级「回退到本轮之前」小图标、清理对话框、门禁与共享刷新 |
 | H5 | `test`：当时的契约套件覆盖回退三者一致、续写新历史、分支独立、重启与复制、清理与保留线路、门禁与错误契约；该套件后来删除，当前覆盖为 `test_world_nodes.py`、`test_history_flow.py`、`test_history_api.py`、`test_edit_input.py` |
 | H6 | 执行结果与验收回填 |
 
 验证：后端 `pytest` 全绿、`ruff` 全绿；前端 `oxlint` 与 `tsc -b && vite build` 全绿（不固化易漂移的测试数量）。
 
-评审发现并修复的要点：H1 的 `checkout_line` 失败恢复与畸形 sha 兜底、`branch_name_error` 的 Windows 字符/长度缺口、`unreachable_summary` 容忍损坏对象与计数；H2 的 `resolve_line` 语义变更（HEAD 优先）与分支创建失败清理；H3 的分支名 500 风险、`BranchResponse.branch` 与 history `lines` 契约对齐、预览 `objects{count,bytes,types}` 嵌套、事件循环内 FS 移出、极端时间戳兜底；H3.5 的跨分支 blame 缺陷；H4 的「保留为线路」刷新不完整、tip/离线节点回退门禁、加载窗口竞态、分支内联校验与中文错误映射；H5 的假阳性断言（回退 tip 回显、清理在保留后无回收对象、离线场景未验证目标规则等）已加严。
+评审发现并修复的要点：H1 的 `checkout_line` 失败恢复与畸形 sha 兜底、`branch_name_error` 的 Windows 字符/长度缺口、`unreachable_summary` 容忍损坏对象与计数；H2 的 `resolve_line` 语义变更（HEAD 优先）与分支创建失败清理；H3 的分支名 500 风险、`BranchResponse.branch` 与 history `lines` 契约对齐、预览 `objects{count,bytes,types}` 嵌套、事件循环内 FS 移出、极端时间戳兜底；H3.5 的跨分支 blame 缺陷（旧实现；2026-12-15 已改为 `Interaction-Id` 归属）；H4 的「保留为线路」刷新不完整、tip/离线节点回退门禁、加载窗口竞态、分支内联校验与中文错误映射；H5 的假阳性断言（回退 tip 回显、清理在保留后无回收对象、离线场景未验证目标规则等）已加严。
 
 已知残留（后续可跟进，不影响验收）：`keep-as-line`（保留为线路）会切换线路并跳回剧情视图，符合 M3-D3 的「创建并切换」语义，但界面上未额外提示「已切换线路」。其余见「需求偏离」。

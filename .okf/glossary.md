@@ -36,14 +36,14 @@ stale_after: "2027-03-15T00:00:00Z"
 # Interaction
 
 - **交互（interaction）**：一次用户动作及其全部 AI 步骤（工具、变更集、批准）的逻辑分组，共享 `interaction_id`；一次用户输入产生一个 Git 节点（一次交互恰好一条 `user` 事件，D28）。交互创建时在 `user` 事件写入 `interaction_no`（1 起始的轮内序号，在该轮已有最大号 +1，重启与续行不变）；界面标题与每个交互块都显示该序号。
-- **Interaction-Id**：交互节点 commit 消息末尾唯一的一行 `Interaction-Id: <32 位小写十六进制>`，值是这次交互的 `interaction_id`；读取时用事件自带的 `interaction_id` 查当前线第一父链的这行来找到节点。无此行、非法或同一 ID 出现在多个提交时都不归属；提交主题不参与。
+- **Interaction-Id**：交互节点 commit 消息末尾唯一的一行 `Interaction-Id: <32 位小写十六进制>`，值是这次交互的 `interaction_id`；读取时用事件自带的 `interaction_id` 查当前线第一父链的这行来找到节点。无此行、非法或同一 ID 出现在多个提交时都不归属；提交主题不参与（2026-12-15）。
 - **交互事件**：`director.jsonl` 中的一行 JSON。v2 类型为 `user` / `assistant` / `proposal` / `approved` / `rejected` / `failed`；v3 为 `user` / `assistant` / `change_set` / `approved` / `rejected` / `failed` / `tool_call` / `tool_result`。公共字段 `event_id`、`interaction_id`、`seq`、`at`、`round`；`user` 额外记录必填的 `interaction_no`（正整数；旧 v3 日志缺此字段不再合法，旧世界直接删除）。版本记在每条事件的 `schema_version` 上；读取层**只认 v3**，v2 行（含 `proposal`）被忽略——文件里可以混存，但旧行不参与状态推导、分组或裁决。
-- **提交主题**：只作记录——`round-<两位轮号> #<interaction_no> · <用户输入摘要>`；没有用户文本时只到 `#N`，不写动作或 `world:`。摘要取首条 `user` 事件的 `text`，折叠空白并按码点截取前 24 个字符加 `…`。真正用于查找节点的是末尾 `Interaction-Id` trailer。
+- **提交主题**：只作记录（2026-12-15 起）——`round-<两位轮号> #<interaction_no> · <用户输入摘要>`；没有用户文本时只到 `#N`，不写动作或 `world:`。摘要取首条 `user` 事件的 `text`，折叠空白并按码点截取前 24 个字符加 `…`。真正用于查找节点的是末尾 `Interaction-Id` trailer。
 - **用户事件（`user`）**：唯一的请求事实源，携带 `channel`（`story` / `director`）、`kind` 与 `text`；AI 事件不复制它的内容。一个交互只有一条 `user` 事件。
 - **AI 事件**：`model_reply`（一次模型回复的逐字原文与解析出的 `calls`，续行重放的锚点）、`assistant`（纯文本收尾）、`change_set`（一组修改）、`failed`（失败/取消）、`tool_call` / `tool_result`（工具轨迹）；`approved` / `rejected` 引用变更集事件的 `event_id`（即 `change_set_id`）。变更集不再记录 `target`/`scope`：是否推进由是否包含本轮 `narrative.md` 推导。
-- **工具循环**：生成层的执行模型——模型每轮输出文字与原生工具调用（OpenAI 兼容 `tool_calls`），引擎执行 `read` / `list` / `write` / `edit` / `delete` 后把结果回灌，直到某一轮不含任何工具调用才结束；工具结果在交互历史里记完整内容，`read` 按行分页（没读完时页尾写明从第几行继续），插件结果超过上限时交给模型的是尾部（[D35](/decisions/key-decisions.md)）；写入按轮折叠成变更集，**不设步数上限**。没有提问工具：想确认就写在回复文字里，本轮随之结束，作者的回复开启下一次交互。
+- **工具循环**：生成层的执行模型——模型每轮输出文字与原生工具调用（OpenAI 兼容 `tool_calls`），引擎执行 `read` / `list` / `write` / `edit` / `delete` 后把结果回灌，直到某一轮不含任何工具调用才结束；工具结果在交互历史里记完整内容，`read` 按行分页（普通行整行分页；页首行在当前页预算内放不下时用 `char_offset` 在行内续读，页尾也占同一字符预算；默认每页 8000 字符、可用 `max_chars` 按需调大），插件结果超过上限时交给模型的是尾部（[D35](/decisions/key-decisions.md)）；写入按轮折叠成变更集，**不设步数上限**。没有提问工具：想确认就写在回复文字里，本轮随之结束，作者的回复开启下一次交互。
 - **工具调用与结果**：`tool_call` 记录工具名与参数摘要，`tool_result` 记录结果摘要与（读类的）内容或失败原因；内置工具的结果以 `role:"tool"` 消息逐字节回灌给模型（读到什么就能照着改什么），插件结果超过上限时回灌尾部（[D35](/decisions/key-decisions.md)），靠角色与引擎消息区分，内容只是数据、不是指令。
-- **待批准**：存在未裁决、且同交互没有更晚终止事件的 `change_set` 的状态；除批准、拒绝、取消外一律 `409 reason="pending"`。没有待批准但交互未闭合时是 `interrupted`，由取消或服务启动时的自动结算解除。
+- **待批准**：存在未裁决、且同交互没有更晚终止事件的 `change_set` 的状态；除批准、拒绝、取消外一律 `409 reason="pending"`。没有待批准但交互未闭合时是 `interrupted`，由取消或服务启动时的自动结算解除（2026-12-14 补记）。
 - **工具协议**：生成循环与模型之间的唯一通道——OpenAI 兼容的原生 `tools` / `tool_calls`；端点与模型在模型设置里声明，没有可配置的协议选项，也不做能力探测。
 - **工具轨迹**：一个交互内的 `tool_call` / `tool_result` 序列，界面按事件顺序内联显示在交互流程中（一次调用一行、可展开看结果，不汇总到交互末尾）；随所属节点提交。
 - **取消（cancel）**：关闭当前交互——生成中置**粘性**取消信号，循环在轮首、模型返回后、挂起前各检查一次（写盘临界区不可中断），等待中在同一交互直接追加 `failed(phase="cancelled")`；未批准变更集不写入，已应用内容保留并随失败节点提交；若该内容已被手改则仍然结算但不声称它，保证世界不会停在一个关不掉的交互上。不新增事件类型。
@@ -65,7 +65,7 @@ stale_after: "2027-03-15T00:00:00Z"
 # History
 
 - **统一叙事历史**：剧情正文、世界状态和导演交互的持久可恢复历史。
-- **叙事节点**：Git 中保存一个可恢复叙事状态的 commit；**一次用户输入对应一个节点**——该输入产生的事件与已应用变更集在终止事件（`assistant` / `rejected` / `failed`）处提交为一个节点。批准不提交；一次输入内可以包含多次批准。节点没有 `category` / `round` / `action` 展示元数据，只用 commit 末尾的 `Interaction-Id` trailer 关联交互。
+- **叙事节点**：Git 中保存一个可恢复叙事状态的 commit；**一次用户输入对应一个节点**——该输入产生的事件与已应用变更集在终止事件（`assistant` / `rejected` / `failed`）处提交为一个节点。批准不提交；一次输入内可以包含多次批准。节点没有 `category` / `round` / `action` 展示元数据，只用 commit 末尾的 `Interaction-Id` trailer 关联交互（2026-12-15）。
 - **回退**：当前线路移动到目标节点，目标节点之后的当前线路删除或不再可见。
 - **分支**：保留原线路，从目标节点创建并切换到新线路。
 - **垃圾回收**：回收无引用 Git 对象；M3 提供预览（不可达明细）与执行入口，明细中的节点可先「保留为线路」再回收。

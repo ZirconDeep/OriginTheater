@@ -55,8 +55,8 @@ stale_after: "2027-06-15T00:00:00Z"
 
 # 后续补充与优化
 
-- ~~生成引擎的模块形态~~：按职责拆分完成；本条关闭。
-- ~~实时通道的收敛~~：用户裁定「简洁为主，异常就整体重来」，去掉 SSE 通道，页面改为轮询 `GET …/run`（生成中 200 毫秒、空闲 4 秒）：正在流出的内容随 `/run` 的 `live` 返回，「什么变了」由写点给世界版本号加一，版本号变化时整体重取该世界的查询。原有四个问题（两套事件词汇、三套刷新机制、话题表两端各记一份、频道归属）随之消失。设计与验证见 [流式执行](/plans/streaming-execution.md)、[D33](/decisions/key-decisions.md)。
+- ~~生成引擎的模块形态~~：2026-12-11 按职责拆分完成；本条关闭。
+- ~~实时通道的收敛~~（2026-12-18 已实现并关闭）：用户裁定「简洁为主，异常就整体重来」，去掉 SSE 通道，页面改为轮询 `GET …/run`（生成中 200 毫秒、空闲 4 秒）：正在流出的内容随 `/run` 的 `live` 返回，「什么变了」由写点给世界版本号加一，版本号变化时整体重取该世界的查询。原有四个问题（两套事件词汇、三套刷新机制、话题表两端各记一份、频道归属）随之消失。设计与验证见 [流式执行](/plans/streaming-execution.md)、[D33](/decisions/key-decisions.md)。
 - ~~本地 API 最小防护~~（2026-11-05 已落地并定稿）：`server/api/guard.py` 的 `LocalGuardMiddleware`——非安全方法要求同源 `Origin`（无 `Origin` 放行非浏览器客户端）、所有 API 请求要求回环 `Host`、`/api/health` 豁免；覆盖 `test_guard.py`。启动随机 token 未做，当前也不计划添加：Host/Origin 已拦浏览器 CSRF/DNS rebinding 向量，非浏览器本地客户端无需 token。该防护不等于本机进程认证。
 
 - 生成循环的规模参数（2026-11-03 实现）：工具轨迹按事件顺序内联显示、一次调用一行可展开（2026-11-08 修订；此前默认折叠为「N 次工具调用」并汇总在交互末尾）；**不设步数上限**——终止只看「本轮无工具调用」，安全性由取消、拒绝、终止契约、基线哈希与 append-only 日志兜底。循环不设任何自动刹车，卡住时由作者取消；重启或崩溃留下的未闭合交互由启动时的自动结算关闭。取消时已应用内容随失败节点提交；若该内容已被手改，仍然结算但不声称它。见 [生成层重做](/plans/generation-agent-loop.md)。
@@ -66,7 +66,7 @@ stale_after: "2027-06-15T00:00:00Z"
 - world 格式版本的迁移兼容规则（`schema_version` 已入 `world.json`，具体迁移策略待定）。
 - 测试策略：回退/分支在临时 Git 仓库上的单测；M1 当前覆盖见 [M1 详细测试方案](/plans/m1-test-definition.md)，主要由 `test_api_runs.py`、`test_engine_loop.py`、`test_world_*`、`test_llm.py` 与 `test_tools.py` 承担。
 - 历史文件格式与增长策略：优先 append-only（如每轮 JSONL）而非重写单个大 JSON。
-- ~~`server/world/git.py` 调用是否统一走线程池，dulwich 为同步库。~~
+- ~~`server/world/git.py` 调用是否统一走线程池，dulwich 为同步库。~~（2026-12-19 核查：`async def` 中全部阻塞 `git.*` 调用已包在 `asyncio.to_thread`；唯一未包的是纯校验函数 `git.branch_name_error`。）
 - 提示词路径变量相对当前历史节点解析的规则。
 - world 之外的运行时状态：`data/state/workspace.json`（当前世界与线路指针）、`modes.json`（模式）、`players.json`（玩家角色指针）、`grants.json`（外部只读授权）、`plugins.json`（插件开关与设置），以及 `data/credentials.json`（模型凭据）、`data/prompts/preset.json`（提示词预设）、`data/media/`（插件图片/语音等本地临时体验媒体，不进世界也不随世界迁移）与 `data/logs/`；待批准变更集由世界事件流推导；无常驻连接状态，运行状态与流式内容放在内存 `RunHandle` 上随 `/run` 轮询返回。
 - ~~Git branch、回退、分支命名和垃圾回收如何呈现给用户~~（2026-10-13 裁定：历史面板中间栏视图、回退/分支落在节点行、GC 提供预览/执行入口与不可达明细并可「保留为线路」，见 [M3 统一历史](/plans/m3-history.md) M3-D6/M3-D7）。

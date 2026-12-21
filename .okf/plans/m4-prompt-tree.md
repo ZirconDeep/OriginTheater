@@ -41,7 +41,7 @@ stale_after: "2027-05-31T00:00:00Z"
 已有（2026-11-10 对照代码复核）：
 
 - `server/llm/prompts.py`：`ConceptEntry`、概念/玩家/对话段的渲染与截断（`_concept_text`、`_player_section`、`_concepts_section`、`_conversation_section`、`_truncate` 及截断标记）、`PromptBudgetExceeded`；工具规则与概念规则素材（`_TOOL_RULES`、`_CONCEPT_RULES`、`_FRAME_TAG_RE` 转义）；`system_prompt`/`chat_system_prompt`。
-- `server/engine/generation.py`：`_assemble`（唯一装配点）、`_prompt`（`model_reply.prompt` 构造）。
+- `server/engine/generation.py`：`_assemble`（唯一装配点）、`_prompt`（`model_reply.prompt` 构造）。（2026-12-11：`_assemble` 现为 `server/engine/assembly.py` 的 `Assembly.assemble`，`_prompt` 仍在 `generation.py`。）
 - `server/world/files.py`：`scan_concepts`（概念数据源）；`rounds.py` 的轮号与正文路径；`views.chat_exchanges`（对话数据源）。
 - `server/runtime/`：`fs.write_text_atomic`（原子写）、`credentials.py` 的「校验 → 原子写」与宽松只读视图模式（M3.5 同款）。
 - `server/api/settings.py` 的 `SettingsRoute`（422 清洗为字段名 + 原因）；`app.py` 路由挂载；OpenAPI → `schema.d.ts` 管线。
@@ -61,7 +61,7 @@ stale_after: "2027-05-31T00:00:00Z"
 - **PT-D8 编辑器布局与交互（2026-11-11 按交付修订）**：左栏「提示词」导航项进入；页面主体是「系统提示」「数据注入」两棵 **react-arborist** 可折叠树，支持**拖拽同级重排、跨组重挂（re-parent）**与虚拟滚动，另有启用开关；点击节点打开**编辑弹窗**（名称、入口、预算、启用、文本编辑 + 变量校验 + 世界树浏览与点选插入引用；**不做输入中自动补全**，只做已有变量的校验与置灰），弹窗内可预览单个节点，页面预览区按世界/入口展示最终请求消息、系统消息与数据段的字符数、超阈值警示与未解析诊断。空分组合法：空 `children` 渲染为空，保存不因空分组失败；结构校验归后端（422 按字段提示），前端只校验总预算为合法数值。编辑器搜索推迟 M5（浏览器 Ctrl+F 兜底）。历史说明：2026-11-10 初稿曾采用同级上移/下移 + 移入/移出相邻分组按钮与右栏双页签；W5 按用户反馈改为拖拽（按钮太难用），交付为两棵可折叠树加编辑弹窗。
 - **PT-D9 默认预设与损坏处理**：仅在预设文件缺失时种子默认预设（不覆盖已有文件）；**种子共用同一内置常量**——GET 缺失返回默认内容不落盘、PUT 首次保存落盘、生成路径首次读取时落盘，三处看到的默认内容一致。默认预设的节点化内容与现行 `advance-v3`/`chat-v3` 模板**近似等价**（已知偏差见 H 契约：玩家实体在 `{{concepts}}` 中重复、共享池→树序先到先得、chat 的 player 空态行统一、装填算法差异）。`schema_version != 1` 一律按损坏处理（不预留迁移通道）。文件损坏或非法时：`GET /api/prompts` 返回 `valid=false` + 诊断 + 内置默认草稿供设置页覆盖修复；生成路径与预览端点直接报错拒绝（`PresetInvalid` / 422），不再静默回退内置默认。
 - **PT-D10 API 与记录**：`GET`/`PUT /api/prompts` + `POST /api/prompts/preview`（预览不产生节点、不触发请求、不写任何状态、不加世界锁，但**读世界工作区即时状态**做数据源展开）；保存即时生效、不设生成中门禁（进行中的交互持有启动时展开的消息，下一次交互用新预设）。`model_reply.prompt` 扩展记录 `{preset_id, preset_hash}`——`preset_id` 为预设顶层字段（首次保存生成 uuid4，PUT 保留已有值）；**`preset_hash` 对预设 JSON 规范化字节（排序键、无空白）计算**，是真正的预设指纹（与数据源无关，可跨交互比对检测漂移）；展开结果不再单独记哈希。
-- **PT-D11 预览字符计数与警示**：预览面板显示各消息与各节点的实际字符数；system 消息超过阈值（如 32000）或 user 数据段超过 `total_budget`×1.5 时警示——防「大段内容挪进 system 槽无上限」「预算配置异常」直到模型报上下文溢出才暴露。阈值仅提示、不阻断。
+- **PT-D11 预览字符计数与警示**：预览面板显示各消息与各节点的实际字符数；system 消息超过阈值（如 32000）或 user 数据段超过 `total_budget`×1.5 时警示——防「大段内容挪进 system 槽无上限」「预算配置异常」直到模型报上下文溢出才暴露。阈值仅提示、不阻断。（2026-12-10 注记：实现里 system 侧仍是超过 32000 字符；user 侧的警示条件是「数据段被 `total_budget` 截断」，不设 ×1.5 阈值——总预算截断本身即预算配置异常的信号。为此而设的 `USER_WARN_FACTOR` 常量从未被引用，已随异常处理整理删除。）
 - **PT-D12 resume 重展开**：续行（resume）沿用现行实现**重新调用装配**（当前预设 + 当前数据源），上下文可能与原交互启动时不同——这是现行行为的延续（日志只存哈希不存初始消息），不是 M4 回退；`model_reply.prompt` 记录**当前**预设的 `preset_id`/`preset_hash`（重展开用的就是它）。
 
 # 数据模型
@@ -163,7 +163,7 @@ W1–W5 落地并经逐包子代理评审（W1 修 1 P0 2 P1；W2 修 3 P1 playe
 - **W5 前端**：`/settings/prompts` 提示词页——react-arborist 两棵可折叠树（拖拽同级重排/跨组重挂、虚拟滚动、启用、删除确认）、节点编辑弹窗（名称/入口/预算/启用/文本/变量校验/世界树点选插入引用〔跟随预览世界〕、可预览单个节点）、页面预览区（世界×入口、最终消息、系统消息与数据段字符数、超阈值警示、诊断中文映射、损坏提示）；空分组允许保存（空 `children` 渲染为空）；结构校验归后端（422 字段中文映射），前端只校验总预算为合法数值；树操作纯函数测试。
 - **W6 收尾**：API 冒烟走查通过（见上）。
 
-全新数据根的默认视图在 GET 与预览中统一为有效、不落种子且保持未选世界诊断；默认内容每次返回独立副本但进程内标识稳定，使 GET 的内置默认节点可直接单节点预览。后续收紧口径：损坏预设不再回退默认展开，预览直接返回 422、生成直接报错，GET 仍返回 `valid=false` + 默认草稿供设置页修复，原损坏字节不被改写；对应 API/存储回归见 [M4 详细测试方案](/plans/m4-test-definition.md)。
+2026-12-21 验收回归修复：全新数据根的默认视图在 GET 与预览中统一为有效、不落种子且保持未选世界诊断；默认内容每次返回独立副本但进程内标识稳定，使 GET 的内置默认节点可直接单节点预览。后续收紧口径：损坏预设不再回退默认展开，预览直接返回 422、生成直接报错，GET 仍返回 `valid=false` + 默认草稿供设置页修复，原损坏字节不被改写；对应 API/存储回归见 [M4 详细测试方案](/plans/m4-test-definition.md)。
 
 已知偏差（相对固定模板，均已在测试锁定或记录）：玩家实体在 `{{concepts}}` 重复（`== 2`）；共享池比例 → 树序先到先得；chat 空态行统一两入口；chat.recent 装填边界；chat 人格行 both 化；user 组段落顺序（创作模式说明前置）。
 
