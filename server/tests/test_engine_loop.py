@@ -436,10 +436,16 @@ async def test_the_loop_feeds_its_own_reply_back_to_the_model(tmp_path: Path):
     assert logged[0]["ok"] is True and "身体" in logged[0]["content"]
     # ...and the model sees it as a tool message right after the asking reply.
     second = client.calls[1]
-    assert [message["role"] for message in second] == ["system", "user", "assistant", "tool"]
-    assert second[2]["tool_calls"][0]["function"]["name"] == "read"
-    assert second[3]["tool_call_id"] == second[2]["tool_calls"][0]["id"]
-    assert "身体" in second[3]["content"]
+    assert [message["role"] for message in second] == [
+        "system",
+        "user",
+        "user",
+        "assistant",
+        "tool",
+    ]
+    assert second[3]["tool_calls"][0]["function"]["name"] == "read"
+    assert second[4]["tool_call_id"] == second[3]["tool_calls"][0]["id"]
+    assert "身体" in second[4]["content"]
 
 
 async def test_a_fully_dropped_change_set_is_reported_to_the_model(tmp_path: Path):
@@ -464,7 +470,7 @@ async def test_a_fully_dropped_change_set_is_reported_to_the_model(tmp_path: Pat
 
     feedback = client.calls[1][-1]
     assert feedback["role"] == "tool"
-    assert feedback["tool_call_id"] == client.calls[1][2]["tool_calls"][0]["id"]
+    assert feedback["tool_call_id"] == client.calls[1][-2]["tool_calls"][0]["id"]
     assert "world.json is program-managed" in feedback["content"]
 
 
@@ -592,9 +598,7 @@ async def test_a_chat_text_reply_ends_the_interaction(tmp_path: Path):
     runner = runner_for(["我们聊聊设定吧。"])
 
     runner.runs.begin("world-1")
-    await runner.start_director_turn(
-        make_context(world), round_no=1, conversation=(), user_text="聊聊"
-    )
+    await runner.start_director_turn(make_context(world), round_no=1, user_text="聊聊")
 
     assert types_of(world) == ["user", "model_reply", "assistant"]
     assert ls.open_interaction(world) is None
@@ -609,9 +613,7 @@ async def test_chat_interactions_store_increasing_round_numbers(tmp_path: Path):
     runner = runner_for(["第一次回答。", "第二次回答。"])
     for text in ("第一问", "第二问"):
         runner.runs.begin("world-1")
-        await runner.start_director_turn(
-            make_context(world), round_no=1, conversation=(), user_text=text
-        )
+        await runner.start_director_turn(make_context(world), round_no=1, user_text=text)
 
     users = [event for event in events_of(world) if ev.event_type(event) == "user"]
     assert [event["interaction_no"] for event in users] == [1, 2]
@@ -1116,9 +1118,7 @@ async def test_unusable_calls_are_answered_without_ending_the_interaction(tmp_pa
     )
 
     runner.runs.begin("world-1")
-    await runner.start_director_turn(
-        make_context(world), round_no=1, conversation=(), user_text="聊聊"
-    )
+    await runner.start_director_turn(make_context(world), round_no=1, user_text="聊聊")
 
     assert types_of(world) == [
         "user",
@@ -1307,9 +1307,7 @@ async def test_a_long_file_is_read_in_pages_the_model_can_continue(tmp_path: Pat
     )
     runner.runs.begin("world-1")
 
-    await runner.start_director_turn(
-        make_context(world), round_no=1, conversation=(), user_text="聊聊"
-    )
+    await runner.start_director_turn(make_context(world), round_no=1, user_text="聊聊")
 
     pages = [m["content"] for m in client.calls[-1] if m["role"] == "tool"]
     assert len(pages) == 2
@@ -1365,9 +1363,7 @@ async def test_a_read_continues_inside_one_long_line_through_the_loop(tmp_path: 
     )
     runner.runs.begin("world-1")
 
-    await runner.start_director_turn(
-        make_context(world), round_no=1, conversation=(), user_text="聊聊"
-    )
+    await runner.start_director_turn(make_context(world), round_no=1, user_text="聊聊")
 
     pages = [m["content"] for m in client.calls[-1] if m["role"] == "tool"]
     assert len(pages) == 2

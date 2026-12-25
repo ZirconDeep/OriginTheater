@@ -638,7 +638,9 @@ def test_app_owned_paths_is_empty_without_an_open_interaction(tmp_path: Path):
         ],
     )
 
-    assert ls.app_owned_paths(world) == ev.AppOwned()
+    # A closed world owns no log/applied paths, but the target round's
+    # player-action draft stays an app-owned, hash-free exemption.
+    assert ls.app_owned_paths(world) == ev.AppOwned(draft="plot/round-01/player-action.md")
 
 
 def test_director_text_exchanges_only_pair_a_request_with_an_assistant_reply(tmp_path: Path):

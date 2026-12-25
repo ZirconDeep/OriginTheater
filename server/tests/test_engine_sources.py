@@ -141,7 +141,7 @@ def test_data_source_reads_concepts_player_and_narrative(client, layout):
     assert source.read_file("../outside.md") is None
 
 
-def test_interaction_source_freezes_the_round_player_and_chat_projection(client, layout):
+def test_interaction_source_freezes_the_round_and_player(client, layout):
     world = open_world(client, layout, player=True)
     path = world_dir(layout, world)
     commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
@@ -151,7 +151,7 @@ def test_interaction_source_freezes_the_round_player_and_chat_projection(client,
         world["id"],
         path,
         world_name="雾港",
-        entry="chat",
+        include_player=True,
     )
 
     assert source.world_name == "雾港"
@@ -159,10 +159,11 @@ def test_interaction_source_freezes_the_round_player_and_chat_projection(client,
     assert source.narrative_path == "plot/round-02/narrative.md"
     assert source.player is not None
     assert source.player.path == "characters/player.md"
+    assert source.player_id == "characters/player.md"
     assert source.conversation == ()
 
 
-def test_interaction_source_chat_projection_is_non_empty_and_frozen(client, layout):
+def test_interaction_source_chat_projection_is_available_to_custom_presets(client, layout):
     world = open_world(client, layout)
     path = world_dir(layout, world)
     commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
@@ -196,13 +197,10 @@ def test_interaction_source_chat_projection_is_non_empty_and_frozen(client, layo
         paths=[rounds.round_relative_path(1, DIRECTOR_LOG_FILE)],
     )
 
-    chat = sources.interaction_source(layout, world["id"], path, world_name="雾港", entry="chat")
-    advance = sources.interaction_source(
-        layout, world["id"], path, world_name="雾港", entry="advance"
+    frozen = sources.interaction_source(
+        layout, world["id"], path, world_name="雾港", include_chat_recent=True
     )
-
-    assert chat.conversation == (("旧问题", "旧回答"),)
-    assert advance.conversation == ()
+    assert frozen.conversation == (("旧问题", "旧回答"),)
 
     effects.stage_records(
         path,
@@ -221,7 +219,29 @@ def test_interaction_source_chat_projection_is_non_empty_and_frozen(client, layo
             ),
         ),
     )
-    assert chat.conversation == (("旧问题", "旧回答"),)
+    assert frozen.conversation == (("旧问题", "旧回答"),)
+
+
+def test_latest_narrative_includes_the_same_rounds_player_action(client, layout):
+    world = open_world(client, layout)
+    path = world_dir(layout, world)
+    commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
+    commit_file(path, "plot/round-01/player-action.md", "第一轮行动", "round 1 action")
+    # A draft for the next round must not leak into the previous round's body.
+    commit_file(path, "plot/round-02/player-action.md", "下一轮行动", "round 2 draft")
+
+    latest = sources.latest_narrative(path)
+
+    assert latest.strip() == "第一轮正文\n\n第一轮行动".strip()
+    assert "下一轮行动" not in latest
+
+
+def test_latest_narrative_without_a_player_action_is_the_body_alone(client, layout):
+    world = open_world(client, layout)
+    path = world_dir(layout, world)
+    commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
+
+    assert sources.latest_narrative(path) == "第一轮正文\n"
 
 
 def test_data_source_without_a_world_reads_empty(layout):

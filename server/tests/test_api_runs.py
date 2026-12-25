@@ -7,9 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from support import (
-    LORE,
     client_for,
-    commit_file,
     commit_total,
     make_app,
     narrative_response,
@@ -48,7 +46,7 @@ def test_generate_returns_202_and_the_run_state_is_idle_while_waiting(
 ):
     world = open_creative_world(client, layout, player=True)[0]
 
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     state = run_state(client, world["id"])
 
     assert pending["files"][0]["after"].strip()
@@ -57,7 +55,7 @@ def test_generate_returns_202_and_the_run_state_is_idle_while_waiting(
     assert state["phase"] is None
     assert state["pending_change_set"]["change_set_id"] == pending["change_set_id"]
     assert state["pending_change_set"]["interaction_no"] == 1
-    assert state["channel"] == ev.CHANNEL_STORY
+    assert state["channel"] == ev.CHANNEL_DIRECTOR
     assert state["mode"] == "creative"
 
 
@@ -85,7 +83,7 @@ def test_approve_applies_and_resumes_without_committing_first(
     """Approving applies the change set; the node lands only at the terminal event."""
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     before = commit_total(path)
 
     response = client.post(
@@ -104,7 +102,7 @@ def test_approve_applies_and_resumes_without_committing_first(
     assert ls.open_interaction(path) is None
 
 
-def test_approve_resume_uses_the_player_written_by_the_change_set(
+def test_approve_resume_keeps_the_round_snapshot_prefix_and_tail(
     layout: DataLayout, tmp_path: Path
 ):
     calls: list[list[dict]] = []
@@ -120,55 +118,51 @@ def test_approve_resume_uses_the_player_written_by_the_change_set(
 
     with client_for(make_app(layout, tmp_path, responder)) as client:
         world = open_creative_world(client, layout, player=True)[0]
-        pending = start_and_wait(client, world["id"])
+        pending = start_and_wait(client, world["id"], "/director/messages")
         response = client.post(
             f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve"
         )
         assert response.status_code == 202, response.text
         wait_until_idle(client, world["id"])
 
-    resumed_prompt = calls[1][1]["content"]
-    player_section = resumed_prompt.split("玩家角色（由玩家扮演）：\n", 1)[1].split(
-        "\n\n最近正文：", 1
-    )[0]
-    assert "新玩家正文" in player_section
-    assert "人设" not in player_section
+    # The round's system/context snapshot and current input tail are frozen:
+    # approving a change set that rewrites a concept (the player character)
+    # must not re-expand the prefix or rewrite T.
+    assert calls[1][0] == calls[0][0]
+    assert calls[1][1] == calls[0][1]
+    assert calls[1][2] == calls[0][2]
+    # The change set's applied feedback is the only appended continuation.
+    assert any(
+        message["role"] == "user" and message["content"].startswith("<change_set")
+        for message in calls[1][3:]
+    )
 
 
-def test_chat_resume_keeps_the_previous_round_conversation(layout: DataLayout, tmp_path: Path):
+def test_same_round_history_projects_the_previous_interaction(layout: DataLayout, tmp_path: Path):
     calls: list[list[dict]] = []
 
     def responder(messages):
         calls.append([dict(message) for message in messages])
-        if len(calls) == 1:
-            return "旧回答"
-        if len(calls) == 2:
-            return write_call("lore/tide.md", LORE)
-        return "完成。"
+        return "旧回答" if len(calls) == 1 else "新回答"
 
     with client_for(make_app(layout, tmp_path, responder)) as client:
         world, path = open_creative_world(client, layout)
         first = client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "旧问题"})
         assert first.status_code == 202, first.text
         wait_until_idle(client, world["id"])
-        commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round-01: advance")
         second = client.post(
             f"/api/worlds/{world['id']}/director/messages", json={"text": "新问题"}
         )
         assert second.status_code == 202, second.text
-        pending = wait_until_idle(client, world["id"])["pending_change_set"]
-        response = client.post(
-            f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve"
-        )
-        assert response.status_code == 202, response.text
         wait_until_idle(client, world["id"])
 
-    def chat_section(messages):
-        content = messages[1]["content"]
-        return content.split("最近对话：\n", 1)[1].split("\n\n世界：", 1)[0]
-
-    assert "旧回答" in chat_section(calls[1])
-    assert "旧回答" in chat_section(calls[2])
+    # The second interaction starts in the same round with the first
+    # interaction's raw messages as history.
+    assert [m["role"] for m in calls[1]] == ["system", "user", "user", "assistant", "user"]
+    assert calls[1][0] == calls[0][0] and calls[1][1] == calls[0][1]
+    assert "旧问题" in calls[1][2]["content"]
+    assert calls[1][3]["content"] == "旧回答"
+    assert "新问题" in calls[1][4]["content"]
 
 
 def test_approving_an_unknown_change_set_is_404(client: TestClient, layout: DataLayout):
@@ -183,7 +177,7 @@ def test_approving_an_unknown_change_set_is_404(client: TestClient, layout: Data
 def test_reject_ends_the_interaction_and_commits_it(client: TestClient, layout: DataLayout):
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     before = commit_total(path)
 
     response = client.post(
@@ -205,11 +199,9 @@ def test_reject_ends_the_interaction_and_commits_it(client: TestClient, layout: 
 
 def test_a_second_input_is_refused_while_a_change_set_waits(client: TestClient, layout: DataLayout):
     world = open_creative_world(client, layout, player=True)[0]
-    start_and_wait(client, world["id"])
+    start_and_wait(client, world["id"], "/director/messages")
 
-    response = client.post(
-        f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}}
-    )
+    response = client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "再问"})
 
     assert response.status_code == 409
     assert response.json()["details"]["reason"] == "pending"
@@ -218,7 +210,7 @@ def test_a_second_input_is_refused_while_a_change_set_waits(client: TestClient, 
 def test_cancel_settles_a_waiting_interaction(client: TestClient, layout: DataLayout):
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
 
     response = client.post(f"/api/worlds/{world['id']}/interactions/current/cancel")
 
@@ -252,7 +244,7 @@ def test_cancel_still_closes_after_a_hand_edit_of_an_applied_path(
     with client_for(make_app(layout, tmp_path, responder=_two_change_sets())) as client:
         world = open_creative_world(client, layout, player=True)[0]
         path = world_dir(layout, world)
-        pending = start_and_wait(client, world["id"])
+        pending = start_and_wait(client, world["id"], "/director/messages")
         client.post(f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve")
         wait_until_idle(client, world["id"])
         assert run_state(client, world["id"])["pending_change_set"] is not None
@@ -270,10 +262,10 @@ def test_cancel_still_closes_after_a_hand_edit_of_an_applied_path(
 def test_the_world_can_be_used_again_after_a_cancel(layout: DataLayout, tmp_path: Path):
     with client_for(make_app(layout, tmp_path, responder=narrative_response)) as client:
         world = open_creative_world(client, layout, player=True)[0]
-        start_and_wait(client, world["id"])
+        start_and_wait(client, world["id"], "/director/messages")
         client.post(f"/api/worlds/{world['id']}/interactions/current/cancel")
 
-        pending = start_and_wait(client, world["id"])
+        pending = start_and_wait(client, world["id"], "/director/messages")
 
     assert pending["change_set_id"]
 
@@ -282,7 +274,7 @@ def test_a_decision_sorts_after_the_change_set_it_decides(client: TestClient, la
     """``seq`` orders one interaction on its own, so it must stay monotonic."""
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     client.post(f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve")
     wait_until_idle(client, world["id"])
 
@@ -325,8 +317,8 @@ def test_the_thread_exposes_the_tool_name_on_results(layout: DataLayout, tmp_pat
     with client_for(make_app(layout, tmp_path, responder=responder)) as scoped:
         world = open_creative_world(scoped, layout, player=True)[0]
         scoped.post(
-            f"/api/worlds/{world['id']}/generations",
-            json={"trigger": {"type": "continue"}},
+            f"/api/worlds/{world['id']}/director/messages",
+            json={"text": "读一下"},
         )
         wait_until_idle(scoped, world["id"])
         thread = scoped.get(f"/api/worlds/{world['id']}/director/messages").json()["events"]
@@ -400,9 +392,7 @@ def test_two_change_sets_are_approved_separately_and_still_make_one_node(
         path = world_dir(layout, world)
         before = commit_total(path)
 
-        client.post(
-            f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}}
-        )
+        client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
         first = wait_until_idle(client, world["id"])["pending_change_set"]
         assert first is not None
         assert commit_total(path) == before
@@ -496,7 +486,7 @@ def test_cancel_recovers_a_log_with_two_open_interactions(client: TestClient, la
     """Damaged state must be recoverable through the API, not by hand editing."""
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     client.post(f"/api/worlds/{world['id']}/interactions/current/cancel")
     assert ls.open_interaction(path) is None
     assert pending["change_set_id"]
@@ -580,8 +570,8 @@ def test_startup_settles_an_open_interaction_and_the_world_takes_input(
         assert failed and failed[-1]["phase"] == "cancelled"
         assert commit_total(path) == before + 1
         response = client.post(
-            f"/api/worlds/{world['id']}/generations",
-            json={"trigger": {"type": "continue"}},
+            f"/api/worlds/{world['id']}/director/messages",
+            json={"text": "继续"},
         )
         assert response.status_code == 202, response.text
         wait_until_idle(client, world["id"])
@@ -629,7 +619,7 @@ def test_startup_settlement_commits_only_the_log_after_a_hand_edit(
     with client_for(make_app(layout, tmp_path, responder=_two_change_sets())) as client:
         world = open_creative_world(client, layout, player=True)[0]
         path = world_dir(layout, world)
-        pending = start_and_wait(client, world["id"])
+        pending = start_and_wait(client, world["id"], "/director/messages")
         client.post(f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve")
         wait_until_idle(client, world["id"])
         assert ls.open_interaction(path) is not None
@@ -654,7 +644,7 @@ def test_a_non_utf8_concept_does_not_break_the_world(client: TestClient, layout:
     edit, so a new interaction is refused with ``workspace_dirty`` — the same
     contract as any other hand edit — rather than an internal error.
     """
-    world = open_creative_world(client, layout, player=True)[0]
+    world = open_world(client, layout, player=True)
     path = world_dir(layout, world)
     (path / "lore").mkdir()
     (path / "lore" / "bad.md").write_bytes(b"---\ntype: Lore\n---\n\xff\xfe")
@@ -676,7 +666,7 @@ def test_a_non_utf8_narrative_returns_409_world_corrupt(client: TestClient, layo
     """An invalid-UTF-8 narrative fails with a readable 409 world_corrupt error."""
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     client.post(f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve")
     wait_until_idle(client, world["id"])
     narrative = rounds.round_relative_path(1, "narrative.md")
@@ -695,7 +685,7 @@ def test_a_missing_or_uncontained_narrative_returns_409_world_corrupt(
 ):
     """When read_world_bytes rejects a narrative path, the story endpoint returns 409."""
     world = open_creative_world(client, layout, player=True)[0]
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     client.post(f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve")
     wait_until_idle(client, world["id"])
     narrative = rounds.round_relative_path(1, "narrative.md")
@@ -744,9 +734,7 @@ def test_an_open_idle_interaction_is_reported_and_can_be_cancelled(
     after = run_state(client, world["id"])
     assert after["interaction_id"] is None
 
-    started = client.post(
-        f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}}
-    )
+    started = client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "继续"})
     assert started.status_code == 202, started.text
     wait_until_idle(client, world["id"])
 
@@ -756,7 +744,7 @@ def test_a_hand_edit_of_an_applied_path_blocks_the_approval_with_409(
 ):
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     # The change set targets a new file; a hand edit elsewhere must not be swept
     # into the node, and the approval reports it.
     (path / "manual.txt").write_text("手改", encoding="utf-8")
@@ -773,7 +761,7 @@ def test_missing_credentials_do_not_apply_the_change_set(client: TestClient, lay
     """A 503 must not leave applied content behind: check the gate first."""
     world = open_creative_world(client, layout, player=True)[0]
     path = world_dir(layout, world)
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     layout.credentials_file.unlink()
 
     response = client.post(
@@ -813,7 +801,7 @@ def test_immersive_generation_commits_without_an_approval(client: TestClient, la
 
 
 def test_a_dirty_worktree_blocks_a_new_interaction(client: TestClient, layout: DataLayout):
-    world = open_creative_world(client, layout, player=True)[0]
+    world = open_world(client, layout, player=True)
     path = world_dir(layout, world)
     (path / "lore").mkdir()
     (path / "lore" / "hand.md").write_text("手改", encoding="utf-8")
@@ -827,7 +815,7 @@ def test_a_dirty_worktree_blocks_a_new_interaction(client: TestClient, layout: D
 
 
 def test_a_missing_player_no_longer_blocks_a_story_advance(client: TestClient, layout: DataLayout):
-    world = open_creative_world(client, layout)[0]
+    world = open_world(client, layout)
 
     advance = client.post(
         f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}}
@@ -844,8 +832,8 @@ def test_run_state_reports_the_last_failure(client: TestClient, layout: DataLayo
     world = open_creative_world(client, layout, player=True)[0]
 
     response = client.post(
-        f"/api/worlds/{world['id']}/generations",
-        json={"trigger": {"type": "player_action", "text": "走"}},
+        f"/api/worlds/{world['id']}/director/messages",
+        json={"text": "走"},
     )
     assert response.status_code == 202
     wait_until_idle(client, world["id"])

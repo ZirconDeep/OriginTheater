@@ -214,6 +214,20 @@ def writes_responder(*, writes: dict[str, str], deletes: tuple[str, ...] = ()) -
     return responder
 
 
+def is_new_interaction(messages: list[dict]) -> bool:
+    """Whether this model call opens a fresh interaction (its input tail T is last).
+
+    A resume continues after a tool result or a change-set feedback message,
+    while a new interaction's request ends with the current input tail, which
+    starts with the mode line.
+    """
+    last = messages[-1] if messages else {}
+    content = last.get("content")
+    return (
+        last.get("role") == "user" and isinstance(content, str) and content.startswith("当前模式：")
+    )
+
+
 def first_turn(reply):
     """Use ``reply`` on an interaction's first reply, then answer text.
 
@@ -222,7 +236,7 @@ def first_turn(reply):
     """
 
     def responder(messages: list[dict]):
-        if len(messages) <= 2:
+        if is_new_interaction(messages):
             return reply(messages)
         return "完成。"
 
@@ -238,7 +252,7 @@ def narrative_then_done():
     """
 
     def responder(messages: list[dict]):
-        if len(messages) <= 2:
+        if is_new_interaction(messages):
             return narrative_response(messages)
         return "完成。"
 
@@ -337,9 +351,16 @@ def last_commit_message(path: Path) -> str:
         return repo.object_store[tip.encode()].message.decode("utf-8")
 
 
-def start_and_wait(client, world_id: str, path: str = "/generations") -> dict:
+def start_and_wait(
+    client, world_id: str, path: str = "/generations", *, text: str | None = None
+) -> dict:
     """Start a generation interaction and return the pending change set."""
-    response = client.post(f"/api/worlds/{world_id}{path}", json={"trigger": {"type": "continue"}})
+    if path == "/director/messages":
+        response = client.post(f"/api/worlds/{world_id}{path}", json={"text": text or "写吧"})
+    else:
+        response = client.post(
+            f"/api/worlds/{world_id}{path}", json={"trigger": {"type": "continue"}}
+        )
     assert response.status_code == 202, response.text
     run = wait_until_idle(client, world_id)
     pending = run["pending_change_set"]

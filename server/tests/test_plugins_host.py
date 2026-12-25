@@ -261,7 +261,7 @@ def world_with_round(
     """An app with ``sources`` loaded and a world whose round 1 has a narrative."""
     client = client_for(layout, tmp_path, *sources)
     world = open_creative_world(client, layout, player=True)[0]
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     approved = client.post(
         f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve"
     )
@@ -882,9 +882,7 @@ def test_a_tool_exposed_action_runs_inside_the_generation(client_for, loaded, tm
     client = client_for(loaded, tmp_path, _tool_plugin(seen), responder=_ask_then_write)
     world = open_creative_world(client, loaded, player=True)[0]
 
-    started = client.post(
-        f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}}
-    )
+    started = client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     state = wait_until_idle(client, world["id"])
     events = ev.read_events(world_dir(loaded, world), 1)
 
@@ -911,7 +909,7 @@ def test_a_tool_whose_required_setting_is_missing_answers_with_a_failure(
     )
     world = open_creative_world(client, loaded, player=True)[0]
 
-    client.post(f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}})
+    client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     wait_until_idle(client, world["id"])
     events = ev.read_events(world_dir(loaded, world), 1)
 
@@ -1696,7 +1694,7 @@ def test_cancelling_the_interaction_cancels_the_plugin_tool_handler_too(
     client = client_for(loaded, tmp_path, _cancelling_tool_plugin(seen), responder=ask_then_write)
     world = open_creative_world(client, loaded, player=True)[0]
 
-    client.post(f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}})
+    client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     assert seen["started"].wait(5)
     cancelled = client.post(f"/api/worlds/{world['id']}/interactions/current/cancel")
     wait_until_idle(client, world["id"])
@@ -1797,7 +1795,7 @@ def test_a_cancelled_call_cancels_the_callee_too_and_is_recorded_as_cancelled(
         responder=ask_then_write,
     )
     world = open_creative_world(client, loaded, player=True)[0]
-    client.post(f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}})
+    client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     assert seen["started"].wait(5)
     client.post(f"/api/worlds/{world['id']}/interactions/current/cancel")
     wait_until_idle(client, world["id"])
@@ -1827,7 +1825,7 @@ def test_a_tool_may_raise_the_plugin_error_and_its_text_reaches_the_log(
 
     client = client_for(loaded, tmp_path, fake_plugin("helper", register), responder=ask_then_write)
     world = open_creative_world(client, loaded, player=True)[0]
-    client.post(f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}})
+    client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     wait_until_idle(client, world["id"])
     result = next(
         e for e in ev.read_events(world_dir(loaded, world), 1) if ev.event_type(e) == ev.TOOL_RESULT

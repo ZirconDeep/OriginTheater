@@ -214,7 +214,7 @@ def _one_narrative_per_interaction(messages):
 
 
 def _advance_round(client: TestClient, world: dict) -> None:
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     approved = client.post(
         f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve"
     )
@@ -453,7 +453,7 @@ def test_media_a_tool_exposed_action_makes_during_generation_hangs_on_the_round_
     client = client_for(loaded, tmp_path, fake_plugin("image", register), responder=ask_then_write)
     world = open_creative_world(client, loaded, player=True)[0]
 
-    pending = start_and_wait(client, world["id"])
+    pending = start_and_wait(client, world["id"], "/director/messages")
     client.post(f"/api/worlds/{world['id']}/change-sets/{pending['change_set_id']}/approve")
     wait_until_idle(client, world["id"])
 

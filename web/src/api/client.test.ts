@@ -3,10 +3,12 @@ import test from 'node:test'
 
 import {
   ApiError,
+  api,
   apiErrorDetails,
   errorDetails,
   errorMessage,
   historyErrorMessage,
+  queryKeys,
 } from './client.ts'
 
 test('errorDetails parses object details including missing keys', () => {
@@ -51,4 +53,70 @@ test('errorMessage and historyErrorMessage format known errors cleanly', () => {
   assert.equal(historyErrorMessage(apiErr), '工作区有未提交改动，请先手动处理后再试')
   assert.equal(errorMessage(new Error('boom')), 'boom')
   assert.equal(errorMessage('other'), '未知错误')
+})
+
+test('player-action draft has its own read/save endpoint, never /generations', async () => {
+  const calls: Array<{ url: string; method: string; body: unknown }> = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? 'GET',
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    })
+    const text = init?.method === 'PUT' ? '新行动' : '旧行动'
+    return new Response(JSON.stringify({ text }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }) as typeof fetch
+  try {
+    assert.deepEqual(await api.getPlayerAction('世界/1'), { text: '旧行动' })
+    assert.deepEqual(await api.savePlayerAction('世界/1', '新行动'), { text: '新行动' })
+    const path = '/api/worlds/%E4%B8%96%E7%95%8C%2F1/player-action'
+    assert.deepEqual(calls, [
+      { url: path, method: 'GET', body: undefined },
+      { url: path, method: 'PUT', body: { text: '新行动' } },
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('prompt preview is keyed and requested by world, without an entry selector', async () => {
+  assert.deepEqual(queryKeys.promptPreview('world-1', '#node-1'), [
+    'prompt-preview',
+    'world-1',
+    '#node-1',
+  ])
+  assert.deepEqual(queryKeys.promptPreview(null, '#group:history'), [
+    'prompt-preview',
+    'none',
+    '#group:history',
+  ])
+
+  const calls: Array<{ url: string; body: unknown }> = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({
+      url: String(input),
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    })
+    return new Response(JSON.stringify({ messages: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }) as typeof fetch
+  try {
+    await api.previewPrompts({ world_id: 'world-1', include_group: 'history' })
+    assert.deepEqual(calls, [
+      {
+        url: '/api/prompts/preview',
+        body: { world_id: 'world-1', include_group: 'history' },
+      },
+    ])
+    assert.equal('entry' in (calls[0].body as Record<string, unknown>), false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

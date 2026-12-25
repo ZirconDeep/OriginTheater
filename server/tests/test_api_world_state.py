@@ -114,8 +114,8 @@ def test_approve_reports_stale_paths(layout: DataLayout, tmp_path: Path):
         world = open_world(client, layout, player=True)
         switch(client, world["id"], "creative")
         client.post(
-            f"/api/worlds/{world['id']}/generations",
-            json={"trigger": {"type": "continue"}},
+            f"/api/worlds/{world['id']}/director/messages",
+            json={"text": "推进"},
         )
         pending = wait_until_idle(client, world["id"])["pending_change_set"]
         path = world_dir(layout, world)
@@ -140,8 +140,8 @@ def test_approve_reports_a_dirty_workspace(layout: DataLayout, tmp_path: Path):
         world = open_world(client, layout, player=True)
         switch(client, world["id"], "creative")
         client.post(
-            f"/api/worlds/{world['id']}/generations",
-            json={"trigger": {"type": "continue"}},
+            f"/api/worlds/{world['id']}/director/messages",
+            json={"text": "推进"},
         )
         pending = wait_until_idle(client, world["id"])["pending_change_set"]
         path = world_dir(layout, world)

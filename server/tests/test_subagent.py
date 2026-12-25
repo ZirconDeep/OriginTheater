@@ -104,9 +104,7 @@ def scene(client_for, loaded, tmp_path, monkeypatch, *steps, responder=delegate_
 
 def generate(client, loaded: DataLayout, world: dict):
     """One story generation; the helper's call and result as the director's log holds them."""
-    started = client.post(
-        f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}}
-    )
+    started = client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     assert started.status_code == 202, started.text
     state = wait_until_idle(client, world["id"])
     events = ev.read_events(world_dir(loaded, world), 1)
@@ -456,7 +454,7 @@ def test_cancelling_the_director_stops_the_subagent_s_own_model_call_too(
     model = helper_model(monkeypatch, Stuck())
     client = client_for(loaded, tmp_path, subagent, responder=delegate_then_write)
     world = open_creative_world(client, loaded, player=True)[0]
-    client.post(f"/api/worlds/{world['id']}/generations", json={"trigger": {"type": "continue"}})
+    client.post(f"/api/worlds/{world['id']}/director/messages", json={"text": "开始"})
     client.portal.call(asyncio.wait_for, model.started.wait(), 5)
 
     client.post(f"/api/worlds/{world['id']}/interactions/current/cancel")

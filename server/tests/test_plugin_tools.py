@@ -55,15 +55,23 @@ GUARD_KEYS = {
     "user": [
         "at",
         "channel",
+        "context_snapshot",
         "event",
         "event_id",
+        "history_budget",
+        "history_enabled",
         "interaction_id",
         "interaction_no",
         "kind",
         "mode",
+        "player",
+        "player_action",
+        "preset_hash",
+        "preset_id",
         "round",
         "schema_version",
         "seq",
+        "system_snapshot",
         "text",
     ],
     "model_reply": [
@@ -159,7 +167,7 @@ GUARD_KEYS = {
 }
 
 #: Keys whose value differs from run to run: ids, timestamps, sequence numbers.
-VOLATILE = ("event_id", "interaction_id", "in_reply_to", "at", "seq")
+VOLATILE = ("event_id", "interaction_id", "in_reply_to", "at", "seq", "preset_id")
 
 #: What belongs to other work: the prompt's identity changes with every prompt
 #: tuning, and the prompts have their own tests.
@@ -170,7 +178,7 @@ IGNORED = ("prompt",)
 #: Change it only together with a decision that changes what the loop logs; to
 #: recompute, print ``log_digests(world)`` on a build you trust.
 GUARD_LOG_DIGESTS = [
-    "350b3132f0edfc14",
+    "24b8b66d5aea1ba8",
     "1ad42a8d81de90d8",
     "cda052b01d2e4691",
     "d8f6b2d3d44b2d05",
@@ -252,9 +260,7 @@ async def chat_once(runner: GenerationRunner, world: Path) -> None:
     """One director-chat interaction: closing it needs no narrative."""
     runner.runs.begin("world-1")
     await asyncio.wait_for(
-        runner.start_director_turn(
-            loop.make_context(world), round_no=1, conversation=(), user_text="聊聊"
-        ),
+        runner.start_director_turn(loop.make_context(world), round_no=1, user_text="聊聊"),
         timeout=10,
     )
 
@@ -719,9 +725,7 @@ async def test_cancelling_during_a_plugin_tool_records_a_failed_result(tmp_path:
     runner.runs.begin(ctx.world_id)
 
     async def run() -> None:
-        task = asyncio.create_task(
-            runner.start_director_turn(ctx, round_no=1, conversation=(), user_text="聊聊")
-        )
+        task = asyncio.create_task(runner.start_director_turn(ctx, round_no=1, user_text="聊聊"))
         await asyncio.wait_for(fake.started.wait(), timeout=5)
         live = runner.runs.run_state(ctx.world_id)["live"]
         assert live["tools"][0]["done"] is False
@@ -946,10 +950,14 @@ async def test_a_resumed_request_shows_the_plugin_answers_the_live_loop_showed(t
     live = await second_request("immersive")
     resumed = await second_request("creative")
 
-    # The opening user message carries the world as it was at that moment, so
-    # the first two messages legitimately differ; from the first tool answer on
-    # everything the model must see again has to match exactly.
-    assert resumed[2:] == live[2:]
+    # The system rules and context snapshot are the same; the current input
+    # tail T legitimately differs in its current-mode line (creative vs
+    # immersive). From the first assistant reply on everything the model sees
+    # again has to match exactly.
+    assert resumed[0] == live[0]
+    assert resumed[1] == live[1]
+    assert resumed[2]["content"].splitlines()[1:] == live[2]["content"].splitlines()[1:]
+    assert resumed[3:] == live[3:]
     # The first answer was long: the second request, built live or rebuilt
     # from the log, carries exactly its end.
     expected = [LONG_ANSWER_TAIL]
@@ -996,9 +1004,7 @@ async def cancel_while_held(world: Path, runner: GenerationRunner, fake: FakeToo
     """Start a chat, wait until the gated plugin call is running, cancel, wait for the end."""
     ctx = loop.make_context(world)
     runner.runs.begin(ctx.world_id)
-    task = asyncio.create_task(
-        runner.start_director_turn(ctx, round_no=1, conversation=(), user_text="聊聊")
-    )
+    task = asyncio.create_task(runner.start_director_turn(ctx, round_no=1, user_text="聊聊"))
     await asyncio.wait_for(fake.started.wait(), timeout=5)
     assert runner.runs.request_cancel(ctx.world_id) is True
     try:

@@ -4,11 +4,11 @@ import { test } from 'node:test'
 import { applyMove, findNode, removeNode, type PromptTreeNode } from './promptTree.ts'
 
 function leaf(id: string, text = ''): PromptTreeNode {
-  return { id, name: id, enabled: true, entries: 'both', text, children: [], budget: null }
+  return { id, name: id, enabled: true, text, children: [], budget: null }
 }
 
 function group(id: string, children: PromptTreeNode[]): PromptTreeNode {
-  return { id, name: id, enabled: true, entries: 'both', text: null, children, budget: null }
+  return { id, name: id, enabled: true, text: null, children, budget: null }
 }
 
 /** The library's adjustMoveIndex, mirrored: drop the dragged ids that sit

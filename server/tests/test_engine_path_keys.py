@@ -32,9 +32,7 @@ async def test_case_alias_second_approval_is_rejected_without_stale_state(tmp_pa
     ctx = make_context(world)
 
     runner.runs.begin("world-1")
-    interaction_id = await runner.start_director_turn(
-        ctx, round_no=1, conversation=(), user_text="补设定"
-    )
+    interaction_id = await runner.start_director_turn(ctx, round_no=1, user_text="补设定")
     runner.runs.end("world-1")
     first = ls.pending_change_set(world)
     assert first is not None

@@ -1,4 +1,4 @@
-"""Tests for the prompt preset document model and its file lifecycle."""
+"""Tests for the prompt preset document model and its file lifecycle (schema v2)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,10 @@ import json
 import pytest
 
 from server.llm.preset import (
+    DEFAULT_HISTORY_BUDGET,
+    DEFAULT_HISTORY_NAME,
     PRESET_SCHEMA_VERSION,
+    HistoryNode,
     PresetNode,
     PromptPreset,
     default_preset,
@@ -22,8 +25,8 @@ from server.runtime.presets import (
 )
 
 
-def leaf(name: str = "n", text: str = "hello", entries: str = "both") -> PresetNode:
-    return PresetNode(name=name, text=text, entries=entries)
+def leaf(name: str = "n", text: str = "hello") -> PresetNode:
+    return PresetNode(name=name, text=text)
 
 
 def group(name: str = "g", children: list[PresetNode] | None = None) -> PresetNode:
@@ -50,10 +53,49 @@ def test_group_allows_empty_children_and_leaf_cannot_have_them():
         PresetNode(name="l", text="x", children=[leaf()])
 
 
+def test_entries_are_gone_from_the_node_model():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        PresetNode(name="n", text="x", entries="chat")  # type: ignore[call-arg]
+
+
 def test_duplicate_ids_rejected():
     same = leaf()
     with pytest.raises(Exception, match="duplicate"):
-        PromptPreset(system=[same], user=[PresetNode(id=same.id, name="u", text="x")])
+        PromptPreset(
+            system=[same],
+            context=[PresetNode(id=same.id, name="c", text="x")],
+        )
+
+
+def test_history_node_id_is_part_of_the_unique_ids():
+    same = leaf()
+    with pytest.raises(Exception, match="duplicate"):
+        PromptPreset(history=HistoryNode(id=same.id), system=[same])
+
+
+def test_history_defaults_and_budget_validation():
+    from pydantic import ValidationError
+
+    node = HistoryNode()
+    assert node.name == DEFAULT_HISTORY_NAME == "本轮历史"
+    assert node.enabled is True
+    assert node.budget == DEFAULT_HISTORY_BUDGET == 16000
+    assert HistoryNode(budget=None).budget is None
+    with pytest.raises(ValidationError):
+        HistoryNode(budget=0)
+    with pytest.raises(ValidationError):
+        HistoryNode(budget=-1)
+
+
+def test_history_node_has_no_text_or_children():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        HistoryNode(text="x")  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        HistoryNode(children=[])  # type: ignore[call-arg]
 
 
 def test_budget_must_be_positive():
@@ -74,18 +116,35 @@ def test_total_budget_allows_null_and_positive_only():
         PromptPreset(total_budget=0)
 
 
-def test_default_preset_groups_and_entries():
+def test_default_preset_is_v2_and_has_the_new_regions():
     preset = default_preset()
+    assert PRESET_SCHEMA_VERSION == 2
+    assert preset.schema_version == 2
     system_names = [n.name for n in preset.system]
-    user_names = [n.name for n in preset.user]
-    assert system_names == ["导演人格", "写作要求", "对话规则", "概念规则"]
-    assert user_names == ["玩家角色", "最近正文", "已沉淀概念", "创作模式说明", "最近对话"]
-    chat_only = [n.name for n in preset.system if n.entries == "chat"]
-    assert chat_only == ["对话规则"]
-    # Every template paragraph carries at least one variable or its literal text.
-    texts = "\n".join(n.text for n in preset.user)
-    for var in ("{{player}}", "{{plot.recent}}", "{{concepts}}", "{{chat.recent}}"):
-        assert var in texts
+    context_names = [n.name for n in preset.context]
+    assert system_names == ["导演人格", "导演规则", "模式规则", "概念规则"]
+    assert context_names == ["最近正文"]
+    assert preset.history.name == "本轮历史"
+    assert preset.history.enabled is True
+    assert preset.history.budget == 16000
+    # No entry filtering exists any more.
+    for node in preset.system:
+        assert not hasattr(node, "entries")
+    system_text = "\n".join(n.text for n in preset.system)
+    context_text = "\n".join(n.text for n in preset.context)
+    assert "{{plot.recent}}" in context_text
+    assert "{{round.narrative_path}}" in system_text
+    # Default no longer injects the full player, all concepts or old chat.
+    for var in ("{{player}}", "{{concepts}}", "{{chat.recent}}"):
+        assert var not in system_text and var not in context_text
+    assert "创作模式" in system_text and "沉浸模式" in system_text
+    # One neutral unified ruleset: no advance-only/chat-only duplicates.
+    assert "讨论、回答与建议是默认回复方式" in system_text
+    assert "剧情页输入自动触发" in system_text
+    assert "作者批准后才会生效" in system_text
+    # Static mode rules carry no current-mode value placeholder.
+    assert "当前是创作模式" not in system_text
+    assert "当前是沉浸模式" not in system_text
 
 
 def test_default_preset_keeps_ids_across_calls_and_returns_independent_copies():
@@ -94,11 +153,14 @@ def test_default_preset_keeps_ids_across_calls_and_returns_independent_copies():
 
     assert first.preset_id == second.preset_id
     assert [node.id for node in first.system] == [node.id for node in second.system]
-    assert [node.id for node in first.user] == [node.id for node in second.user]
+    assert [node.id for node in first.context] == [node.id for node in second.context]
+    assert first.history.id == second.history.id
     second.system[0].name = "改名"
-    second.user.clear()
+    second.context.clear()
+    second.history.budget = 5
     assert first.system[0].name == "导演人格"
-    assert len(first.user) == 5
+    assert len(first.context) == 1
+    assert first.history.budget == 16000
 
 
 def test_preset_hash_stable_across_formatting_and_sensitive_to_content():
@@ -110,6 +172,29 @@ def test_preset_hash_stable_across_formatting_and_sensitive_to_content():
     changed = preset.model_copy(deep=True)
     changed.system[0].name = "改名"
     assert preset_hash(preset) != preset_hash(changed)
+
+
+def test_preset_hash_covers_context_and_history_but_strips_ids():
+    preset = default_preset()
+    baseline = preset_hash(preset)
+
+    re_id = preset.model_copy(deep=True)
+    re_id.preset_id = "another-id"
+    re_id.system[0].id = "new-system-id"
+    re_id.context[0].id = "new-context-id"
+    re_id.history.id = "new-history-id"
+    assert preset_hash(re_id) == baseline
+
+    for mutate in (
+        lambda p: setattr(p.history, "budget", 123),
+        lambda p: setattr(p.history, "enabled", False),
+        lambda p: setattr(p.history, "name", "别的名字"),
+        lambda p: setattr(p.context[0], "text", "changed context"),
+        lambda p: setattr(p, "context", []),
+    ):
+        changed = preset.model_copy(deep=True)
+        mutate(changed)
+        assert preset_hash(changed) != baseline
 
 
 # -- file lifecycle ----------------------------------------------------------
@@ -162,7 +247,8 @@ def _structure(preset: PromptPreset) -> dict:
             strip(node.get("children") or [])
 
     strip(dump["system"])
-    strip(dump["user"])
+    strip(dump["context"])
+    dump["history"].pop("id", None)
     return dump
 
 
@@ -197,6 +283,16 @@ def test_total_budget_null_round_trips_through_disk(layout):
     payload = json.loads(layout.preset_file.read_text(encoding="utf-8"))
     assert payload["total_budget"] is None
     # The hash agrees between the in-memory preset and the read-back file.
+    assert preset_hash(preset) == preset_hash(inspect_preset(layout).preset)
+
+
+def test_history_budget_null_round_trips_through_disk(layout):
+    preset = default_preset()
+    preset.history.budget = None
+    save_preset(layout, preset)
+    payload = json.loads(layout.preset_file.read_text(encoding="utf-8"))
+    assert payload["history"]["budget"] is None
+    assert inspect_preset(layout).preset.history.budget is None
     assert preset_hash(preset) == preset_hash(inspect_preset(layout).preset)
 
 
@@ -242,9 +338,9 @@ def test_inspect_invalid_fields_reports_reason(layout):
 
 def test_empty_text_leaf_is_storable(layout):
     preset = default_preset().model_copy(deep=True)
-    preset.user.append(PresetNode(name="空", text=""))
+    preset.context.append(PresetNode(name="空", text=""))
     save_preset(layout, preset)
-    assert inspect_preset(layout).preset.user[-1].text == ""
+    assert inspect_preset(layout).preset.context[-1].text == ""
 
 
 def test_preset_hash_ignores_file_formatting(layout):
@@ -259,7 +355,26 @@ def test_default_preset_carries_template_sentinels():
     from server.llm import prompts
 
     preset = default_preset()
-    all_text = "\n".join(n.text for n in preset.system) + "\n".join(n.text for n in preset.user)
+    all_text = "\n".join(n.text for n in preset.system) + "\n".join(n.text for n in preset.context)
     assert "不得改动 world.json" in all_text
+    assert "世界快照是轮初资料" in all_text
     concept_node = next(n for n in preset.system if n.name == "概念规则")
     assert concept_node.text == prompts.CONCEPT_RULES
+
+
+def test_v1_preset_file_is_rejected_as_unsupported_version(layout):
+    payload = {
+        "schema_version": 1,
+        "preset_id": "old-id",
+        "total_budget": 500,
+        "system": [],
+        "user": [],
+    }
+    layout.preset_file.parent.mkdir(parents=True, exist_ok=True)
+    layout.preset_file.write_text(json.dumps(payload), encoding="utf-8")
+
+    inspection = inspect_preset(layout)
+    assert inspection.preset is None
+    assert inspection.reason == "unsupported_version"
+    with pytest.raises(PresetInvalid):
+        load_preset(layout)

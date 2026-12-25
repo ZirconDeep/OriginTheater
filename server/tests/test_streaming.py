@@ -534,9 +534,7 @@ async def test_live_text_outlives_the_tool_phase_and_tools_go_from_running_to_do
         return await original_call(request, state, handle)
 
     runner.model.call = spy
-    task = asyncio.create_task(
-        runner.start_director_turn(ctx, round_no=1, conversation=(), user_text="聊聊")
-    )
+    task = asyncio.create_task(runner.start_director_turn(ctx, round_no=1, user_text="聊聊"))
 
     await asyncio.wait_for(client.yielded.wait(), timeout=5)
     live = runner.runs.run_state(ctx.world_id)["live"]

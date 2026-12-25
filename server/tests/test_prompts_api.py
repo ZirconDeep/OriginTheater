@@ -1,4 +1,4 @@
-"""Contract tests for the prompt preset endpoints (test-definition A/G)."""
+"""Contract tests for the prompt preset endpoints (schema v2 / context tree)."""
 
 from __future__ import annotations
 
@@ -32,13 +32,92 @@ def preset_payload(**overrides) -> dict:
     return payload
 
 
+def _world(layout: DataLayout, name: str = "预览世界") -> tuple[str, Path]:
+    from server.world.skeleton import create_world
+
+    identity = create_world(layout, name)
+    return identity.id, layout.worlds / f"{name}-{identity.id[:8]}"
+
+
+def _interaction_records(
+    number: int,
+    *,
+    interaction_id: str = "preview-old",
+    index: int = 0,
+    text: str = "旧问题",
+    reply: str = "旧回答",
+    mode: str = "creative",
+) -> tuple[dict, ...]:
+    from server.world import events as ev
+
+    user_id = f"user-{interaction_id}"
+    return (
+        ev.user_event(
+            interaction_no=index + 1,
+            interaction_id=interaction_id,
+            event_id=user_id,
+            round_no=number,
+            mode=mode,
+            channel=ev.CHANNEL_DIRECTOR,
+            kind=ev.KIND_MESSAGE,
+            text=text,
+            player="hero",
+            player_action="旧行动",
+        ),
+        ev.model_reply_event(
+            interaction_id=interaction_id,
+            in_reply_to=user_id,
+            round_no=number,
+            mode=mode,
+            step=0,
+            raw=reply,
+            text=reply,
+            generator={},
+            prompt={},
+            event_id=f"model-{interaction_id}",
+        ),
+        ev.assistant_event(
+            interaction_id=interaction_id,
+            in_reply_to=user_id,
+            round_no=number,
+            mode=mode,
+            text=reply,
+            raw=reply,
+            event_id=f"assistant-{interaction_id}",
+            seq=1,
+        ),
+    )
+
+
+def _complete_interaction(
+    path: Path, number: int, text: str = "旧问题", reply: str = "旧回答"
+) -> None:
+    from server.world import effects, rounds
+
+    effects.stage_records(
+        path,
+        line="main",
+        round_no=number,
+        records=_interaction_records(number, text=text, reply=reply),
+    )
+    rounds.round_numbers(path)
+
+
 def test_get_returns_the_default_without_seeding(client, layout):
     response = client.get("/api/prompts")
     assert response.status_code == 200
     body = response.json()
     assert body["valid"] is True
-    names = [node["name"] for node in body["preset"]["system"]]
-    assert names == ["导演人格", "写作要求", "对话规则", "概念规则"]
+    preset = body["preset"]
+    assert preset["schema_version"] == 2
+    names = [node["name"] for node in preset["system"]]
+    assert names == ["导演人格", "导演规则", "模式规则", "概念规则"]
+    assert [node["name"] for node in preset["context"]] == ["最近正文"]
+    assert preset["history"]["name"] == "本轮历史"
+    assert preset["history"]["enabled"] is True
+    assert preset["history"]["budget"] == 16000
+    assert "user" not in preset
+    assert all("entries" not in node for node in preset["system"])
     # A01: the missing file is NOT seeded by the GET view.
     assert not layout.preset_file.exists()
 
@@ -51,7 +130,6 @@ def test_preview_of_missing_preset_is_valid_without_seeding(client, layout):
     assert "preset_valid" not in body
     diagnostics = {item["variable"]: item["reason"] for item in body["diagnostics"]}
     assert diagnostics == {"{{round.narrative_path}}": "no_data"}
-    assert len(body["diagnostics"]) == 1
     assert not layout.preset_file.exists()
 
 
@@ -90,6 +168,7 @@ def test_put_saves_and_reads_back(client, layout):
     assert response.json()["valid"] is True
     stored = json.loads(layout.preset_file.read_text(encoding="utf-8"))
     assert stored["total_budget"] is None
+    assert stored["schema_version"] == 2
     again = client.get("/api/prompts")
     assert again.json()["preset"]["total_budget"] is None
 
@@ -111,7 +190,7 @@ def test_put_omitted_preset_id_keeps_the_stored_one(client, layout):
     assert second["preset"]["preset_id"] == stored_id
 
 
-def test_put_rejects_duplicates_and_bad_enums(client, layout):
+def test_put_rejects_duplicates_and_removed_entry_field(client, layout):
     payload = preset_payload()
     payload["system"][0]["id"] = payload["system"][1]["id"]
     response = client.put("/api/prompts", json=payload)
@@ -119,7 +198,7 @@ def test_put_rejects_duplicates_and_bad_enums(client, layout):
     assert not layout.preset_file.exists()
 
     payload = preset_payload()
-    payload["user"][0]["entries"] = "foo"
+    payload["context"][0]["entries"] = "both"
     assert client.put("/api/prompts", json=payload).status_code == 422
 
 
@@ -138,31 +217,51 @@ def test_damaged_file_reports_invalid_and_recovers(client, layout):
     assert client.get("/api/prompts").json()["valid"] is True
 
 
-def test_preview_expands_without_side_effects(client, layout, tmp_path):
-    from server.world.skeleton import create_world
+def test_v1_file_reports_unsupported_version(client, layout):
+    payload = {
+        "schema_version": 1,
+        "preset_id": "old-id",
+        "total_budget": 16000,
+        "system": [],
+        "user": [],
+    }
+    layout.preset_file.parent.mkdir(parents=True, exist_ok=True)
+    layout.preset_file.write_text(json.dumps(payload), encoding="utf-8")
 
-    identity = create_world(layout, "预览世界")
-    info = layout.worlds / f"预览世界-{identity.id[:8]}"
+    body = client.get("/api/prompts").json()
+    assert body["valid"] is False
+    assert "版本" in body["error"]
+    assert client.post("/api/prompts/preview", json={"world_id": None}).status_code == 422
+
+
+def test_preview_expands_without_side_effects(client, layout, tmp_path):
+    identity, info = _world(layout)
     (info / "lore").mkdir(exist_ok=True)
     (info / "lore" / "magic.md").write_text(
         "---\ntype: Lore\ntitle: 魔法\ndescription: 体系\n---\n\n法则", encoding="utf-8"
     )
 
     state_before = sorted(p.name for p in layout.state.glob("*.json"))
-    response = client.post(
-        "/api/prompts/preview",
-        json={"world_id": identity.id, "entry": "advance"},
-    )
+    response = client.post("/api/prompts/preview", json={"world_id": identity})
     assert response.status_code == 200
     body = response.json()
     roles = [message["role"] for message in body["messages"]]
-    assert roles == ["system", "user"]
-    # The system message ends with the engine-owned tool rules.
+    # system + context snapshot + current input tail placeholder.
+    assert roles == ["system", "user", "user"]
     assert body["messages"][0]["content"].endswith("不要用文字模拟工具调用。")
-    assert "预览世界" in body["messages"][1]["content"]
-    assert "魔法" in body["messages"][1]["content"]  # concepts data source
+    # The default context only carries the latest narrative; concepts are no
+    # longer auto-injected (the model reads them on demand).
+    assert "魔法" not in body["messages"][1]["content"]
+    assert "最近正文" in body["messages"][1]["content"]
+    # The current input tail placeholder is the last message (default mode is immersive).
+    tail = body["messages"][-1]["content"]
+    assert "当前模式：沉浸模式" in tail
+    assert "玩家行动：（预览）玩家行动示例" in tail
+    assert "（预览）作者消息示例" not in tail
     assert body["preset_hash"]
     assert body["node_stats"]
+    assert body["history_included"] == 0
+    assert body["history_available"] is True
 
     # G05: preview writes nothing anywhere.
     assert not any(info.rglob("*.tmp"))
@@ -171,89 +270,178 @@ def test_preview_expands_without_side_effects(client, layout, tmp_path):
 
 
 def test_preview_without_world_lists_world_variables_unresolved(client):
-    payload = {"world_id": None, "entry": "chat"}
-    body = client.post("/api/prompts/preview", json=payload).json()
+    body = client.post("/api/prompts/preview", json={"world_id": None}).json()
     assert body["messages"]
-    # G04: without a world the world-dependent variables resolve as
-    # unresolved — the narrative path lacks its data, and any path variable
-    # has no world to read from.
+    assert body["history_available"] is False
+    assert [m["role"] for m in body["messages"]] == ["system", "user", "user"]
     reasons = {d["reason"] for d in body["diagnostics"]}
     assert "no_data" in reasons
     assert reasons <= {"path_not_found", "no_data"}
 
 
-def test_preview_chat_entry_reads_the_conversation_rounds(client, layout, tmp_path):
-    from server.world.skeleton import create_world
+def test_preview_uses_current_mode_player_and_player_action(client, layout):
+    identity, info = _world(layout)
+    from server.runtime import players as runtime_players
 
-    identity = create_world(layout, "对话世界")
+    runtime_players.set_player(layout, identity, "hero")
+    client.post(f"/api/worlds/{identity}/mode", json={"mode": "creative"})
+    client.put(f"/api/worlds/{identity}/player-action", json={"text": "今晚去码头"})
 
-    advance_body = client.post(
-        "/api/prompts/preview", json={"world_id": identity.id, "entry": "advance"}
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    tail = body["messages"][-1]["content"]
+    assert "当前模式：创作模式" in tail
+    assert "当前玩家角色：hero" in tail
+    assert "玩家行动：今晚去码头" in tail
+    assert "（预览）作者消息示例" in tail
+    # The player action is not part of the frozen context snapshot.
+    assert "今晚去码头" not in body["messages"][1]["content"]
+
+
+def test_preview_immersive_mode_with_draft_dedupes_player_action(client, layout):
+    identity, _info = _world(layout)
+    client.post(f"/api/worlds/{identity}/mode", json={"mode": "immersive"})
+    client.put(f"/api/worlds/{identity}/player-action", json={"text": "推开木门"})
+
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    tail = body["messages"][-1]["content"]
+    assert "当前模式：沉浸模式" in tail
+    assert tail.count("推开木门") == 1
+    assert "（预览）作者消息示例" not in tail
+    assert "（预览）玩家行动示例" not in tail
+
+
+def test_preview_renders_completed_same_round_history(client, layout):
+    identity, info = _world(layout)
+    _complete_interaction(info, 1)
+
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    contents = [message["content"] for message in body["messages"]]
+    roles = [message["role"] for message in body["messages"]]
+    assert roles == ["system", "user", "user", "assistant", "user"]
+    # History T is rebuilt from the user event's stored dynamic values.
+    assert "旧行动" in contents[2] and "旧问题" in contents[2]
+    assert "当前玩家角色：hero" in contents[2]
+    assert contents[3] == "旧回答"
+    assert body["history_included"] == 1
+    assert body["history_evicted"] == 0
+    assert body["history_completed"] == 1
+    assert body["history_chars"] > 0
+
+    history_only = client.post(
+        "/api/prompts/preview", json={"world_id": identity, "include_group": "history"}
     ).json()
-    chat_body = client.post(
-        "/api/prompts/preview", json={"world_id": identity.id, "entry": "chat"}
+    assert [m["role"] for m in history_only["messages"]] == ["user", "assistant"]
+    assert history_only["system_chars"] == 0
+    assert history_only["context_chars"] == 0
+
+
+def test_preview_group_and_node_selection(client, layout):
+    identity, info = _world(layout)
+    stored = client.get("/api/prompts").json()["preset"]
+    context_node = stored["context"][0]
+
+    system_only = client.post(
+        "/api/prompts/preview", json={"world_id": identity, "include_group": "system"}
     ).json()
+    assert [m["role"] for m in system_only["messages"]] == ["system"]
+    assert system_only["messages"][0]["content"].endswith("不要用文字模拟工具调用。")
+    assert system_only["context_chars"] == 0
 
-    # G02: the chat-only nodes appear only in the chat expansion, and each
-    # entry closes its user message with its own line.
-    assert "当前是创作模式" in chat_body["messages"][1]["content"]
-    assert "当前是创作模式" not in advance_body["messages"][1]["content"]
-    assert "请回复作者" in chat_body["messages"][1]["content"]
-    assert "请决定下一步" in advance_body["messages"][1]["content"]
+    context_only = client.post(
+        "/api/prompts/preview", json={"world_id": identity, "include_group": "context"}
+    ).json()
+    assert [m["role"] for m in context_only["messages"]] == ["user"]
+    assert "最近正文" in context_only["messages"][0]["content"]
+    assert context_only["system_chars"] == 0
+
+    node_only = client.post(
+        "/api/prompts/preview",
+        json={"world_id": identity, "include_node": context_node["id"]},
+    ).json()
+    assert [m["role"] for m in node_only["messages"]] == ["user"]
+    assert "最近正文" in node_only["messages"][0]["content"]
+
+    history_node = client.post(
+        "/api/prompts/preview",
+        json={"world_id": identity, "include_node": stored["history"]["id"]},
+    ).json()
+    assert history_node["messages"] == []
 
 
-def test_preview_player_over_budget_maps_to_422(client, layout, tmp_path):
-    from server.llm.preset import default_preset
-    from server.world.skeleton import create_world
+def test_preview_player_variable_is_identifier_only_and_context_truncates(client, layout, tmp_path):
+    from server.llm.preset import PresetNode
+    from server.runtime import players as runtime_players
 
-    identity = create_world(layout, "超限世界")
-    info = layout.worlds / f"超限世界-{identity.id[:8]}"
+    identity, info = _world(layout, "超限世界")
     (info / "characters").mkdir(exist_ok=True)
     (info / "characters" / "hero.md").write_text(
         "---\ntype: Character\ntitle: 主角\ndescription: 玩家\nentity: hero\n---\n\n" + "长" * 500,
         encoding="utf-8",
     )
-    from server.runtime import players as runtime_players
+    runtime_players.set_player(layout, identity, "hero")
 
-    runtime_players.set_player(layout, identity.id, "hero")
-
-    preset = default_preset().model_copy(update={"total_budget": 100})
+    preset = default_preset().model_copy(deep=True)
+    preset.context.append(PresetNode(name="玩家角色", text="{{player}}"))
+    preset.context.append(PresetNode(name="长资料", text="很长的资料" * 100))
+    preset = preset.model_copy(update={"total_budget": 100})
     client.put("/api/prompts", json=json.loads(preset.model_dump_json()))
-    response = client.post(
-        "/api/prompts/preview", json={"world_id": identity.id, "entry": "advance"}
-    )
-    assert response.status_code == 422
-    assert "player" in response.json()["message"] or "玩家" in response.json()["message"]
+    response = client.post("/api/prompts/preview", json={"world_id": identity})
+    assert response.status_code == 200
+    body = response.json()
+    context = body["messages"][1]["content"]
+    # The legacy variable resolves to the runtime identifier, never the body.
+    assert "hero" in context
+    assert "长" * 50 not in context
+    assert body["context_warning"] is True
 
 
 def test_preview_single_node_subtree(client, layout, tmp_path):
-    from server.world.skeleton import create_world
-
-    identity = create_world(layout, "子树世界")
+    identity, _info = _world(layout, "子树世界")
     default = client.get("/api/prompts").json()["preset"]
     stored = client.put("/api/prompts", json=default).json()["preset"]
     concept_node = next(n for n in stored["system"] if n["name"] == "概念规则")
 
     body = client.post(
         "/api/prompts/preview",
-        json={"world_id": identity.id, "entry": "advance", "include_node": concept_node["id"]},
+        json={"world_id": identity, "include_node": concept_node["id"]},
     ).json()
-    # The system message renders the concept rules node plus the tool tail;
-    # the other default nodes are absent.
+    # Single-node system preview shows only that node, without appending tool_rules.
     assert "概念文件用 Markdown" in body["messages"][0]["content"]
     assert "你是这个世界的叙事导演" not in body["messages"][0]["content"]
+    assert "不要用文字模拟工具调用。" not in body["messages"][0]["content"]
     # The per-node stat carries the rendered text for inline previews.
     stats = {s["name"]: s for s in body["node_stats"]}
     assert stats["概念规则"]["text"].startswith("- 概念文件用 Markdown")
+    assert body["system_chars"] == len(stats["概念规则"]["text"])
 
     missing = client.post(
-        "/api/prompts/preview", json={"world_id": identity.id, "include_node": "nope"}
+        "/api/prompts/preview", json={"world_id": identity, "include_node": "nope"}
     )
     assert missing.status_code == 422
 
 
+def test_preview_single_node_respects_disabled_parent(client, layout):
+    from server.llm.preset import PresetNode
+
+    identity, _info = _world(layout, "禁用父组世界")
+    preset = default_preset().model_copy(deep=True)
+    hidden_child = PresetNode(name="隐藏子节点", text="看不见")
+    disabled_group = PresetNode(
+        name="禁用组", text=None, enabled=False, children=[hidden_child]
+    )
+    preset.context = [disabled_group]
+    saved = client.put("/api/prompts", json=json.loads(preset.model_dump_json())).json()["preset"]
+
+    hidden_preview = client.post(
+        "/api/prompts/preview",
+        json={"world_id": identity, "include_node": saved["context"][0]["children"][0]["id"]},
+    ).json()
+    assert hidden_preview["messages"] == []
+    assert hidden_preview["node_stats"] == []
+
+
 def test_preview_unknown_world_is_404(client):
-    response = client.post("/api/prompts/preview", json={"world_id": "missing", "entry": "advance"})
+    response = client.post("/api/prompts/preview", json={"world_id": "missing"})
     assert response.status_code == 404
 
 
@@ -261,15 +449,11 @@ def test_preview_reports_bad_references_with_reasons(client, layout, tmp_path):
     from server.llm.preset import PresetNode, default_preset
 
     preset = default_preset().model_copy(deep=True)
-    preset.user.append(PresetNode(name="坏引用", text="{{path:lore/ghost.md}} {{summary.x}}"))
+    preset.context.append(PresetNode(name="坏引用", text="{{path:lore/ghost.md}} {{summary.x}}"))
     client.put("/api/prompts", json=json.loads(preset.model_dump_json()))
 
-    from server.world.skeleton import create_world
-
-    identity = create_world(layout, "诊断世界")
-    body = client.post(
-        "/api/prompts/preview", json={"world_id": identity.id, "entry": "advance"}
-    ).json()
+    identity, _info = _world(layout, "诊断世界")
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
     reasons = {d["variable"]: d["reason"] for d in body["diagnostics"]}
     assert reasons.get("{{path:lore/ghost.md}}") == "path_not_found"
     assert reasons.get("{{summary.x}}") == "not_implemented"
@@ -279,9 +463,45 @@ def test_preview_reports_bad_references_with_reasons(client, layout, tmp_path):
         assert "summary" not in message["content"]
 
 
-def test_preview_rejects_invalid_entry_and_include_group(client):
-    bad_entry = client.post("/api/prompts/preview", json={"entry": "bogus"})
-    assert bad_entry.status_code == 422
-
-    bad_group = client.post("/api/prompts/preview", json={"include_group": "bogus"})
+def test_preview_rejects_invalid_include_group_and_removed_entry(client):
+    bad_group = client.post("/api/prompts/preview", json={"include_group": "user"})
     assert bad_group.status_code == 422
+
+    # The removed v1 `entry` field is rejected rather than silently ignored.
+    assert (
+        client.post("/api/prompts/preview", json={"world_id": None, "entry": "advance"}).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/prompts/preview", json={"world_id": None, "entry": "chat"}).status_code
+        == 422
+    )
+
+
+def test_preview_reports_history_eviction(client, layout):
+    identity, info = _world(layout)
+    from server.world import effects
+
+    records: tuple[dict, ...] = ()
+    for index in range(2):
+        records += _interaction_records(
+            1,
+            interaction_id=f"old-{index}",
+            index=index,
+            text="问" * 200,
+            reply="答" * 200,
+        )
+    effects.stage_records(info, line="main", round_no=1, records=records)
+
+    preset = client.get("/api/prompts").json()["preset"]
+    preset["history"]["budget"] = 600
+    client.put("/api/prompts", json=preset)
+
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    assert body["history_completed"] == 2
+    assert body["history_included"] == 1
+    assert body["history_evicted"] == 1
+    notes = [m for m in body["messages"] if "<engine_history_note>" in m.get("content", "")]
+    assert len(notes) == 1
+    assert "1 条" in notes[0]["content"]
+    assert "plot/round-01/director.jsonl" in notes[0]["content"]
