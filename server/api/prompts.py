@@ -17,16 +17,17 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from server.api.schemas import error_responses
 from server.api.worlds import layout_of
-from server.engine import sources
+from server.engine import history, sources
 from server.errors import InvalidRequest, NotFound
 from server.llm import prompt_tree
-from server.llm.preset import PromptPreset, default_preset, preset_hash
+from server.llm.preset import PromptPreset, default_preset, preset_hash, preset_uses_variable
+from server.runtime import modes as runtime_modes
 from server.runtime import presets as store
-from server.world import loader
+from server.world import loader, rounds
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +62,13 @@ class PromptPresetResponse(BaseModel):
 
 
 class PromptPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     world_id: str | None = None
-    entry: str = "advance"
     include_node: str | None = None
     """Preview one node's subtree instead of the whole preset (node id)."""
     include_group: str | None = None
-    """Preview a single group ("system"/"user") instead of the whole preset."""
+    """Preview one region ("system"/"context"/"history") instead of the whole preset."""
 
 
 class PromptPreviewResponse(BaseModel):
@@ -79,6 +81,13 @@ class PromptPreviewResponse(BaseModel):
     context_warning: bool
     preset_id: str
     preset_hash: str
+    # Optional history diagnostics (extra fields; existing fields unchanged).
+    history_included: int = 0
+    history_evicted: int = 0
+    history_completed: int = 0
+    history_chars: int = 0
+    history_enabled: bool = True
+    history_available: bool = True
 
 
 def _inspection_error(inspection: store.PresetInspection) -> str:
@@ -146,11 +155,12 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
         raise InvalidRequest(_inspection_error(inspection))
     preset = inspection.preset if inspection.preset is not None else default_preset()
 
-    if payload.entry not in ("advance", "chat"):
-        raise InvalidRequest(f"entry must be 'advance' or 'chat', got {payload.entry!r}")
-    entry = payload.entry
     world_dir = None
     frozen = None
+    mode = "creative"
+    player_id = None
+    player_action = None
+    history_available = False
     if payload.world_id:
         info = loader.load_world(layout, payload.world_id)
         world_dir = info.path
@@ -159,44 +169,165 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
             payload.world_id,
             info.path,
             world_name=info.identity.name,
-            entry=entry,
+            include_player=False,
+            include_chat_recent=False,
+        )
+        mode = runtime_modes.get_mode(layout, payload.world_id)
+        player_id = frozen.player_id
+        player_action = rounds.read_player_action(world_dir, frozen.round_no)
+        history_available = True
+
+    groups = ("system", "context", "history")
+    if payload.include_group is not None and payload.include_group not in groups:
+        raise InvalidRequest(
+            f"include_group must be one of {groups}, got {payload.include_group!r}"
         )
 
-    if payload.include_group is not None and payload.include_group not in ("system", "user"):
-        raise InvalidRequest(
-            f"include_group must be 'system' or 'user', got {payload.include_group!r}"
+    source = sources.data_source(
+        world_name=frozen.world_name if frozen else "",
+        world_dir=world_dir,
+        round_no=frozen.round_no if frozen else 1,
+        narrative_path=frozen.narrative_path if frozen else "",
+        player=frozen.player if frozen else None,
+        player_id=player_id,
+        include_concepts=preset_uses_variable(preset, "concepts"),
+        include_chat_recent=preset_uses_variable(preset, "chat.recent"),
+    )
+
+    needs_history = (
+        payload.include_group == "history"
+        or payload.include_node == preset.history.id
+        or (payload.include_group is None and not payload.include_node)
+    )
+    selection = (
+        history.select_history(
+            preset.history,
+            world_dir,
+            round_no=frozen.round_no if frozen else None,
+            exclude_interaction_id=None,
         )
-    effective = preset
-    if payload.include_group in ("system", "user"):
-        other = "user" if payload.include_group == "system" else "system"
-        effective = preset.model_copy(update={other: []})
+        if needs_history
+        else history.HistorySelection(enabled=preset.history.enabled, budget=preset.history.budget)
+    )
+
+    messages: list[dict] = []
+    diagnostics: list[prompt_tree.Diagnostic] = []
+    stats: list[prompt_tree.NodeStats] = []
+    system_chars = 0
+    context_chars = 0
+    system_warning = False
+    context_warning = False
+
+    def _system(node_list) -> None:
+        nonlocal system_chars, system_warning
+        body, diags, node_stats, _ = prompt_tree.render_nodes(node_list, source)
+        diagnostics.extend(diags)
+        stats.extend(node_stats)
+        content = prompt_tree.system_message(body)["content"]
+        messages.append({"role": "system", "content": content})
+        system_chars = len(content)
+        system_warning = len(content) > prompt_tree.SYSTEM_WARN_CHARS
+
+    def _context(node_list) -> None:
+        nonlocal context_chars, context_warning
+        body, diags, node_stats, truncated = prompt_tree.render_nodes(
+            node_list, source, total_budget=preset.total_budget
+        )
+        diagnostics.extend(diags)
+        stats.extend(node_stats)
+        context_chars = len(body)
+        context_warning = truncated
+        message = prompt_tree.context_message(body)
+        if message is not None:
+            messages.append(message)
+
+    def _history() -> None:
+        if preset.history.enabled:
+            messages.extend(selection.messages)
+
+    if payload.include_group == "system":
+        _system(preset.system)
+    elif payload.include_group == "context":
+        _context(preset.context)
+    elif payload.include_group == "history":
+        _history()
     elif payload.include_node:
-        # Per-node preview: keep only the chosen subtree, in its own group, so
-        # the expansion renders exactly what that node contributes.
-        for group in ("system", "user"):
-            found = prompt_tree_find(getattr(preset, group), payload.include_node)
+        # Per-node preview: render inside its real parent group so sibling
+        # usage, ancestor budgets, and disabled parents match live assembly.
+        found = None
+        group = None
+        for name in ("system", "context"):
+            found = prompt_tree_find(getattr(preset, name), payload.include_node)
             if found is not None:
-                update = {g: ([found] if g == group else []) for g in ("system", "user")}
-                effective = preset.model_copy(update=update)
+                group = name
                 break
+        if group == "system" and found is not None:
+            subtree_ids = set(found.iter_ids())
+            _body, diags, node_stats, _ = prompt_tree.render_nodes(preset.system, source)
+            diagnostics.extend(d for d in diags if d.node_id in subtree_ids)
+            stats.extend(s for s in node_stats if s.node_id in subtree_ids)
+            target_stat = next((s for s in stats if s.node_id == found.id), None)
+            if target_stat is not None:
+                if target_stat.text:
+                    messages.append({"role": "system", "content": target_stat.text})
+                system_chars = len(target_stat.text)
+                system_warning = system_chars > prompt_tree.SYSTEM_WARN_CHARS
+        elif group == "context" and found is not None:
+            subtree_ids = set(found.iter_ids())
+            _body, diags, node_stats, _ = prompt_tree.render_nodes(
+                preset.context, source, total_budget=preset.total_budget
+            )
+            diagnostics.extend(d for d in diags if d.node_id in subtree_ids)
+            stats.extend(s for s in node_stats if s.node_id in subtree_ids)
+            target_stat = next((s for s in stats if s.node_id == found.id), None)
+            if target_stat is not None:
+                message = prompt_tree.context_message(target_stat.text)
+                if message is not None:
+                    messages.append(message)
+                context_chars = len(target_stat.text)
+                context_warning = False
+        elif payload.include_node == preset.history.id:
+            _history()
         else:
             raise InvalidRequest(f"node {payload.include_node} is not part of the stored preset")
+    else:
+        _system(preset.system)
+        _context(preset.context)
+        _history()
+        if preset.history.enabled:
+            stats.append(
+                prompt_tree.NodeStats(preset.history.id, preset.history.name, selection.chars, "")
+            )
+        # The current input tail placeholder, built by the same renderer the
+        # live request uses; match immersive single-action semantics too.
+        if mode == "immersive":
+            if player_action and player_action.strip():
+                tail_action, tail_text = player_action, player_action
+            else:
+                tail_action, tail_text = "（预览）玩家行动示例", None
+        else:
+            tail_action, tail_text = player_action, "（预览）作者消息示例"
+        messages.append(
+            prompt_tree.input_message(
+                mode=mode,
+                player_id=player_id,
+                player_action=tail_action,
+                text=tail_text,
+            )
+        )
 
-    expansion = prompt_tree.expand(
-        effective,
-        entry=entry,
-        source=sources.data_source(
-            world_name=frozen.world_name if frozen else "",
-            world_dir=world_dir,
-            round_no=frozen.round_no if frozen else 1,
-            narrative_path=frozen.narrative_path if frozen else "",
-            player=frozen.player if frozen else None,
-            conversation=frozen.conversation if frozen else (),
-        ),
-        trigger={"type": "continue", "text": None},
-        user_text="（预览）作者消息示例",
+    return (
+        preset,
+        messages,
+        diagnostics,
+        stats,
+        system_chars,
+        context_chars,
+        system_warning,
+        context_warning,
+        selection,
+        history_available,
     )
-    return preset, expansion
 
 
 @router.post(
@@ -214,16 +345,26 @@ async def preview_prompts(request: Request, payload: PromptPreviewRequest) -> Pr
     """
     layout = layout_of(request)
     try:
-        preset, expansion = await asyncio.to_thread(_expand_preview, layout, payload)
-    except prompt_tree.PromptBudgetExceeded as exc:
-        raise InvalidRequest(str(exc)) from None
+        result = await asyncio.to_thread(_expand_preview, layout, payload)
     except loader.WorldNotFound:
         raise NotFound(
             f"world {payload.world_id} does not exist", reason="world_not_found"
         ) from None
+    (
+        preset,
+        messages,
+        diagnostics,
+        stats,
+        system_chars,
+        context_chars,
+        system_warning,
+        context_warning,
+        selection,
+        history_available,
+    ) = result
     return PromptPreviewResponse(
-        messages=expansion.messages,
-        diagnostics=[PromptDiagnosticModel(**vars(d)) for d in expansion.diagnostics],
+        messages=messages,
+        diagnostics=[PromptDiagnosticModel(**vars(d)) for d in diagnostics],
         node_stats=[
             PromptNodeStatModel(
                 node_id=s.node_id,
@@ -233,12 +374,18 @@ async def preview_prompts(request: Request, payload: PromptPreviewRequest) -> Pr
                 # preset already carries them inside the messages.
                 text=s.text if payload.include_node else "",
             )
-            for s in expansion.node_stats
+            for s in stats
         ],
-        system_chars=expansion.system_chars,
-        context_chars=expansion.context_chars,
-        system_warning=expansion.system_warning,
-        context_warning=expansion.context_warning,
+        system_chars=system_chars,
+        context_chars=context_chars,
+        system_warning=system_warning,
+        context_warning=context_warning,
         preset_id=preset.preset_id,
         preset_hash=preset_hash(preset),
+        history_included=selection.included,
+        history_evicted=selection.evicted,
+        history_completed=selection.completed,
+        history_chars=selection.chars,
+        history_enabled=preset.history.enabled,
+        history_available=history_available,
     )

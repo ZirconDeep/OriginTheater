@@ -15,6 +15,8 @@ type Props = {
   currentTip: string | null
   /** When set, history actions are blocked for every row. */
   historyReason: string | null
+  /** When set, story-channel input editing is blocked. */
+  storyEditReason: string | null
   rollbackPending: boolean
   onRollback: (nodeSha: string) => void
   onReplayStarted: () => void
@@ -30,6 +32,7 @@ export function StoryRound({
   worldId,
   currentTip,
   historyReason,
+  storyEditReason,
   rollbackPending,
   onRollback,
   onReplayStarted,
@@ -92,7 +95,7 @@ export function StoryRound({
                   channel={item.channel}
                   kind={item.kind}
                   text={item.text ?? null}
-                  reason={historyReason}
+                  reason={item.channel === 'story' ? storyEditReason : historyReason}
                   onReplayStarted={onReplayStarted}
                 />
               )}

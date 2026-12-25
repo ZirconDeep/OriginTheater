@@ -19,14 +19,19 @@ from server.world import log_state as ls
 class Staging:
     """Writes the interaction's events and applies its pending change set."""
 
-    def __init__(self, locks: WorldLocks) -> None:
+    def __init__(self, locks: WorldLocks, assembly) -> None:
         self._locks = locks
+        # The assembly owns the preset loader and the round prefix snapshots.
+        self._assembly = assembly
 
     async def stage_user(self, request: Request) -> None:
         async with self._locks.get(request.ctx.world_id):
             interaction_no = await asyncio.to_thread(
                 ls.next_interaction_no, request.ctx.world_dir, request.round_no
             )
+            snapshot = request.snapshot
+            if snapshot is None:
+                snapshot = await asyncio.to_thread(self._assembly.prefix_snapshot, request)
             user = ev.user_event(
                 interaction_id=request.interaction_id,
                 event_id=request.user_event_id,
@@ -37,6 +42,14 @@ class Staging:
                 kind=request.kind,
                 text=request.text,
                 at=request.started_at,
+                player=request.player_id,
+                player_action=request.player_action,
+                system_snapshot=snapshot.system,
+                context_snapshot=snapshot.context,
+                history_enabled=snapshot.history_enabled,
+                history_budget=snapshot.history_budget,
+                preset_id=snapshot.preset_id,
+                preset_hash=snapshot.preset_hash,
             )
             await asyncio.to_thread(
                 effects.stage_records,

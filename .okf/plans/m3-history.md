@@ -83,20 +83,20 @@ stale_after: "2027-04-30T00:00:00Z"
 # 模块实现要点
 
 - `world/git.py`：`walk_graph()`（遍历所有 ref 可达 commit，返回 sha/主题/时间/父列表/所属线路提示，供整库树）；`create_branch(name, sha)` 与分支名校验；`reset_hard(path, line)`（全量重建工作区到 ref tip，内部用 HEAD/ref 状态快照 + 失败恢复，复用 `head_state`/`restore_head`）；`move_ref(path, line, sha)`（回退）；`unreachable_objects(path)` 与 `run_gc(path)`（dulwich `find_unreachable_objects(include_reflogs=False)` / `garbage_collect(prune=True)`）。
-- `world/attribution.py` / `world/views.py`（2026-12-16 由 `world/history.py` 拆分；状态推导在 `world/log_state.py`）：`interaction_nodes` 读当前线第一父链 commit 消息末尾的 `Interaction-Id` trailer 建立 `interaction_id → sha`；`input_nodes` / `round_entries` 按交互 ID 取节点；整库图辅助（父列表/线路 tip/分支点判定）。`node_meta` 与日志 diff 归属已删除（2026-12-15 修订）。
-- `interface/flow.py`：`views.round_entries`、`branches`、`rollback`、`branch_line`、`switch_line`、`gc_preview`、`gc_run` 编排；统一门禁（M3-D5/M3-D6）；成功后更新 `workspace.json.current_line`（分支/切换）并返回刷新载荷。
+- `world/attribution.py` / `world/views.py`（2026-12-16 由 `world/history.py` 拆分；状态推导在 `world/log_state.py`）：`interaction_nodes` 读当前线第一父链 commit 消息末尾的 `Interaction-Id` trailer 建立 `interaction_id → sha`；`input_nodes` / `round_story_flow` 按交互 ID 取节点；整库图辅助（父列表/线路 tip/分支点判定）。`node_meta` 与日志 diff 归属已删除（2026-12-15 修订）。
+- `interface/flow.py`：`views.round_story_flow`、`branches`、`rollback`、`branch_line`、`switch_line`、`gc_preview`、`gc_run` 编排；统一门禁（M3-D5/M3-D6）；成功后更新 `workspace.json.current_line`（分支/切换）并返回刷新载荷。
 - `engine`：无新任务；生成中状态查询复用 `GenerationRunner.is_generating`（2026-12-11 起为 `runner.runs.is_generating`）。运行时状态重置即 M3-D4 的指针语义（无需额外状态文件）。
 - `api/history.py`（新增 router）+ `api/schemas.py`（Node/Branch/History/Gc 请求响应模型）；`web/openapi.json` 与 `schema.d.ts` 再生成。
-- `frontend`：`WorldHistoryView.tsx`（中间栏单栏整库世代树点线图；2026-11-13 由初版泳道图修订）——布局计算见 `web/src/lib/historyTree.ts`，SVG 贝塞尔连线、画布平移/缩放、点击节点弹卡展示标题/时间/短码/所属线路与回退/分支操作、顶部清理与返回剧情按钮及线路切换图例；`HistoryActions.tsx`（回退/分支小图标内联操作条，图标来自 `icons.tsx` 的内联 SVG）内联到剧情记录、导演记录与历史节点弹卡；清理对话框（预览统计 + 可清理节点明细 + 逐行「保留为线路」小图标 + 二次确认执行）；回退确认与分支命名对话；门禁禁用与提示（脏工作区由服务端 `409 workspace_dirty` 报错，展示不一致路径后重试）。`App.tsx` 增 `/worlds/:worldId/history` 路由（与 state 同外壳；2026-11-12 修订：外壳在状态/历史视图下不渲染导演栏），`AppNav` 增「世界历史」项，`api/client.ts` 增端点，文案全中文。
+- `frontend`：`WorldHistoryView.tsx`（中间栏单栏整库世代树点线图；2026-11-13 由初版泳道图修订）——布局计算见 `web/src/lib/historyTree.ts`，SVG 贝塞尔连线、画布平移/缩放、点击节点弹卡展示标题/时间/短码/线路末端与回退/分支操作、顶部清理与返回剧情按钮及线路切换图例；`HistoryActions.tsx`（回退/分支小图标内联操作条，图标来自 `icons.tsx` 的内联 SVG）内联到剧情记录、导演记录与历史节点弹卡；清理对话框（预览统计 + 可清理节点明细 + 逐行「保留为线路」小图标 + 二次确认执行）；回退确认与分支命名对话；门禁禁用与提示（脏工作区由服务端 `409 workspace_dirty` 报错，展示不一致路径后重试）。`App.tsx` 增 `/worlds/:worldId/history` 路由（与 state 同外壳；2026-11-12 修订：外壳在状态/历史视图下不渲染导演栏），`AppNav` 增「世界历史」项，`api/client.ts` 增端点，文案全中文。
 
 # 界面布局（M3）
 
 - 世界页三态中间栏：剧情 / 世界状态 / 世界历史。导演栏只在剧情视图渲染（2026-11-12 修订，推翻 2026-10-08「右栏常驻、切换不重挂载」的外壳）：世界状态与世界历史为满宽单列（`story-page-solo`），把导演栏让出的宽度还给树与文件浏览；导演栏随视图切换卸载，切回剧情视图即恢复（宽度偏好仍按世界保留），导演线程也只在剧情视图轮询。
-- **世界历史 = 世代树点线图**（2026-11-13 修订，推翻「泳道图 + 节点行列表」）：y 为距根的世代数（分叉的兄弟同排）、x 为 Reingold–Tilford 居中子树列，树**自上而下**生长（根在顶部、最新节点在底部）；节点渲染为「点 + 主题标签（过长截断，完整标题见 title）」，连线为 SVG 贝塞尔路径按线路着色（端点即圆心，点线串联）；点统一为线路色实心（当前节点 = 外环高亮，分叉点不做区分——2026-11-13 用户裁定）。布局数学在 `web/src/lib/historyTree.ts`（`buildTree`/`layoutTree`/`lineOrder`/`buildEdges`，node --test 覆盖）。**详情按需展开**：点击节点弹卡（subject 全文、时间、短码、所属线路、回退/分支操作），点空白或 Esc 关闭；不显示常驻文字行（短码、时间戳、chips）。**画布可平移（拖拽）与缩放**（Ctrl+滚轮 / 工具栏 ± / 重置回到当前节点，0.5–1.6×）。线路切换在顶部图例（色点 + 名称，点非当前项切换）。最初渲染自动居中到当前 tip。
+- **世界历史 = 世代树点线图**（2026-11-13 修订，推翻「泳道图 + 节点行列表」）：y 为距根的世代数（分叉的兄弟同排）、x 为 Reingold–Tilford 居中子树列，树**自上而下**生长（根在顶部、最新节点在底部）；节点渲染为「点 + 主题标签（过长截断，完整标题见 title）」，连线为 SVG 贝塞尔路径按线路着色（端点即圆心，点线串联）；点统一为线路色实心（当前节点 = 外环高亮，分叉点不做区分——2026-11-13 用户裁定）。布局数学在 `web/src/lib/historyTree.ts`（`buildTree`/`layoutTree`/`lineOrder`/`buildEdges`，node --test 覆盖）。**详情按需展开**：点击节点弹卡（subject 全文、时间、短码、线路末端、回退/分支操作），点空白或 Esc 关闭；不显示常驻文字行（短码、时间戳、chips）。**画布可平移（拖拽）与缩放**（Ctrl+滚轮 / 工具栏 ± / 重置回到当前节点，0.5–1.6×）。线路切换在顶部图例（色点 + 名称，点非当前项切换）。最初渲染自动居中到当前 tip。
 - **操作内联、无模态对话框**：剧情界面每条剧情输入/正文记录下方、导演界面每条线程记录（对话、方案卡、决定）下方，均内联回退/分支小图标操作条（默认淡显、悬浮/聚焦显现；图标为内联 SVG，动作名保留为 `title`/`aria-label`）；世界历史树节点行同款（2026-11-13 修订：历史树的操作收进节点弹卡）。每个记录恰对应一个节点，映射精确。
 - 破坏性操作（回退、执行清理）经二次确认；分支需命名输入并即时校验（重名/非法名映射为输入框红字）。
 - **界面文案全中文、不使用英文缩写**：`GC`→「清理历史」，可清理对象按「节点/目录树/文件内容」表述，`tip`→「当前节点」，「保留为线路」；数据字段与 API 路径保持英文不变。
-- 门禁：生成中/待审批时按钮禁用并提示原因；脏工作区由服务端 `409 workspace_dirty` 报错（自动恢复延后）。
+- 门禁：生成中/待批准时按钮禁用并提示原因；脏工作区由服务端 `409 workspace_dirty` 报错（自动恢复延后）。
 - 操作成功后失效并刷新 story/director/tree/workspace 查询，中间栏切回剧情视图。
 
 # 测试契约

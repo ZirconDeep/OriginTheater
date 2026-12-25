@@ -1,21 +1,20 @@
-"""The preset expander: render the preset tree into the first two messages.
+"""The preset expander: render the static prompt regions and the input tail.
 
-``expand`` walks the two fixed groups (system / user) in pre-order, filters by
-entry and enable flags, resolves variables, applies the tree-attached budgets
-and finally appends the two system-owned sections: the tool-rules tail of
-the system message and the input line of the user message. Everything past
-these two messages belongs to the engine.
+``expand`` renders the two preset-owned prefix regions: the static ``system``
+rules (plus the engine-owned tool tail) and, when non-empty, the ``context``
+world-snapshot data message. History and the current input tail ``T`` are
+engine-owned and assembled by :mod:`server.engine.assembly`; the tail renderer
+lives here so live assembly, resume replay and history projection share one
+byte-identical implementation.
 
 Bad variables are silently dropped (never placeholders, never a failed
-request); missing data sources render their empty-state text instead. The
-only fatal condition is the player character exceeding its effective budget —
-it is never truncated.
+request); missing data sources render their empty-state text instead.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from server.llm import prompts
@@ -28,14 +27,13 @@ FORBIDDEN_PREFIXES = ("plot/", ".git/", "world.json")
 EMPTY_CONCEPTS = "（世界尚无已沉淀的概念。）"
 EMPTY_NARRATIVE = "（尚无正文。）"
 EMPTY_CONVERSATION = "（尚无对话。）"
-EMPTY_PLAYER = "当前未指定玩家角色：按世界设定自行叙述即可。"
+UNSET_PLAYER_LABEL = "未指定"
+EMPTY_PLAYER = UNSET_PLAYER_LABEL
+
+MODE_LABELS = {"creative": "创作模式", "immersive": "沉浸模式"}
 
 # Character threshold of the system-message preview warning (PT-D11); advisory only.
 SYSTEM_WARN_CHARS = 32000
-
-
-class PromptBudgetExceeded(prompts.PromptBudgetExceeded):
-    """The player character exceeds its effective budget (never truncated)."""
 
 
 @dataclass(frozen=True)
@@ -47,6 +45,7 @@ class DataSource:
     narrative_path: str = ""
     narrative: str = ""
     player: prompts.ConceptEntry | None = None
+    player_id: str | None = None
     concepts: tuple[prompts.ConceptEntry, ...] = ()
     conversation: tuple[tuple[str, str], ...] = ()
     read_file: Callable[[str], str | None] | None = None
@@ -69,6 +68,8 @@ class NodeStats:
 
 @dataclass
 class Expansion:
+    """The rendered prefix: system message plus the optional context message."""
+
     messages: list[dict]
     diagnostics: list[Diagnostic] = field(default_factory=list)
     node_stats: list[NodeStats] = field(default_factory=list)
@@ -76,10 +77,8 @@ class Expansion:
     context_chars: int = 0
     system_warning: bool = False
     context_warning: bool = False
-
-
-def _matches_entry(node: PresetNode, entry: str) -> bool:
-    return node.entries == "both" or node.entries == entry
+    system_content: str = ""
+    context_content: str = ""
 
 
 def _normalize_path(raw_path: str) -> str | None:
@@ -103,16 +102,20 @@ def _path_forbidden(normalized: str) -> bool:
     return lowered == "world.json"
 
 
-def _read_world_file(source: DataSource, relative: str) -> str | None:
+def _read_world_text(source: DataSource, relative: str) -> str | None:
     if source.read_file is None:
         return None
     return source.read_file(relative)
 
 
 def _player_text(source: DataSource) -> str:
+    """The runtime player identifier only — never the character's body text."""
+    player_id = source.player_id.strip() if source.player_id else ""
+    if player_id:
+        return player_id
     if source.player is None:
         return EMPTY_PLAYER
-    return prompts.player_section(source.player)
+    return source.player.path or source.player.entity or ""
 
 
 def _concepts_text(source: DataSource) -> str:
@@ -149,7 +152,7 @@ def _resolve_variable(variable_ref: str, source: DataSource) -> tuple[str | None
             return None, "forbidden_path"
         if _path_forbidden(normalized):
             return None, "forbidden_path"
-        text = _read_world_file(source, normalized)
+        text = _read_world_text(source, normalized)
         if text is None:
             return None, "path_not_found"
         return text, None
@@ -173,27 +176,12 @@ def _resolve_variable(variable_ref: str, source: DataSource) -> tuple[str | None
     return None, "unknown_variable"
 
 
-def _truncate_preserving_player(source: DataSource, text: str, budget: int) -> str:
-    """Truncate ``text`` to ``budget`` while refusing to cut the player section."""
-    if len(text) <= budget:
-        return text
-    if source.player is not None:
-        section = prompts.player_section(source.player)
-        if section in text:
-            candidate = _truncate(text, budget)
-            if section not in candidate:
-                raise PromptBudgetExceeded("the current player character exceeds the prompt budget")
-            return candidate
-    return _truncate(text, budget)
-
-
 def _truncate(text: str, budget: int) -> str:
     return prompts.truncate(text, budget)
 
 
 def _render_node(
     node: PresetNode,
-    entry: str,
     source: DataSource,
     diagnostics: list[Diagnostic],
     stats: list[NodeStats],
@@ -210,8 +198,6 @@ def _render_node(
     """
     if not node.enabled:
         return ""
-    if not _matches_entry(node, entry):
-        return ""
     effective = inherited_budget
     if effective is not None:
         effective = max(effective - used, 0)
@@ -225,14 +211,13 @@ def _render_node(
         child_used = 0
         parts: list[str] = []
         for child in node.children or []:
-            part = _render_node(child, entry, source, diagnostics, stats, local_budget, child_used)
+            part = _render_node(child, source, diagnostics, stats, local_budget, child_used)
             if part:
                 child_used += len(part) + 2  # the join separator
                 parts.append(part)
         rendered = "\n\n".join(part for part in parts if part)
         if node.budget is not None and len(rendered) > node.budget:
-            # The player is never truncated: fail if cutting would clip it.
-            rendered = _truncate_preserving_player(source, rendered, node.budget)
+            rendered = _truncate(rendered, node.budget)
         stats.append(NodeStats(node.id, node.name, len(rendered), rendered))
         return rendered
     if effective is None:
@@ -241,17 +226,15 @@ def _render_node(
         leaf_budget = effective
     else:
         leaf_budget = min(node.budget, effective)
-    text = _resolve_text(node, entry, source, diagnostics, leaf_budget)
+    text = _resolve_text(node, source, diagnostics, leaf_budget)
     if node.budget is not None and len(text) > node.budget:
-        # A leaf fails whenever cutting would clip the player section.
-        text = _truncate_preserving_player(source, text, node.budget)
+        text = _truncate(text, node.budget)
     stats.append(NodeStats(node.id, node.name, len(text), text))
     return text
 
 
 def _resolve_text(
     node: PresetNode,
-    entry: str,
     source: DataSource,
     diagnostics: list[Diagnostic],
     budget: int | None = None,
@@ -299,55 +282,57 @@ def _tool_tail() -> str:
     )
 
 
-def _input_line(entry: str, source: DataSource, trigger: dict | None, user_text: str) -> str:
-    parts = [f"世界：{source.world_name}"]
-    if entry == "chat":
-        parts.append(f"作者：{user_text.strip()}")
-        parts.append(
-            "请回复作者：需要查看或修改世界时才调用工具（可先写说明）；"
-            "想向作者确认时直接写在文字里；否则直接输出文字。"
-        )
-    else:
-        parts.append(f"推进新一轮（第 {source.round_no:02d} 轮）。")
-        if trigger:
-            parts.append(prompts.trigger_line(trigger))
-        parts.append(
-            "请决定下一步：需要查看或修改世界就调用工具；修改会作为一组变更集提交批准；"
-            "本轮没有任何工具调用时交互结束。"
-        )
-    return "\n\n".join(parts)
+def system_message(body: str) -> dict:
+    """The system message: rendered static rules plus the fixed tool tail."""
+    content = f"{body}\n\n{_tool_tail()}" if body else _tool_tail()
+    return {"role": "system", "content": content}
 
 
-def expand(
-    preset: PromptPreset,
-    *,
-    entry: str,
+def context_message(body: str) -> dict | None:
+    """The world-snapshot data message, or None when it renders empty."""
+    if not body:
+        return None
+    return {"role": "user", "content": body}
+
+
+def render_nodes(
+    nodes: Sequence[PresetNode],
     source: DataSource,
-    trigger: dict | None = None,
-    user_text: str = "",
-) -> Expansion:
-    """Expand the preset into the first two messages of a request."""
+    *,
+    total_budget: int | None = None,
+) -> tuple[str, list[Diagnostic], list[NodeStats], bool]:
+    """Render a node list; returns (body, diagnostics, stats, total_truncated)."""
     diagnostics: list[Diagnostic] = []
     stats: list[NodeStats] = []
-
-    system_parts = [_render_node(node, entry, source, diagnostics, stats) for node in preset.system]
-    system_nodes_text = "\n\n".join(part for part in system_parts if part)
-    system_content = system_nodes_text + "\n\n" + _tool_tail()
-
-    user_parts: list[str] = []
-    user_used = 0
-    for node in preset.user:
-        part = _render_node(node, entry, source, diagnostics, stats, preset.total_budget, user_used)
+    parts: list[str] = []
+    used = 0
+    for node in nodes:
+        part = _render_node(node, source, diagnostics, stats, total_budget, used)
         if part:
-            user_used += len(part) + 2
-            user_parts.append(part)
-    user_body = "\n\n".join(part for part in user_parts if part)
-    total_truncated = False
-    if preset.total_budget is not None and len(user_body) > preset.total_budget:
-        # The player is never truncated: fail if cutting would clip it.
-        user_body = _truncate_preserving_player(source, user_body, preset.total_budget)
-        total_truncated = True
-    user_content = user_body + "\n\n" + _input_line(entry, source, trigger, user_text)
+            used += len(part) + 2
+            parts.append(part)
+    body = "\n\n".join(parts)
+    truncated = False
+    if total_budget is not None and len(body) > total_budget:
+        body = _truncate(body, total_budget)
+        truncated = True
+    return body, diagnostics, stats, truncated
+
+
+def expand(preset: PromptPreset, *, source: DataSource) -> Expansion:
+    """Expand the preset into the static prefix: system + optional context."""
+    system_rules_text, diagnostics, stats, _ = render_nodes(preset.system, source)
+    system_content = system_message(system_rules_text)["content"]
+    context_content, context_diags, context_stats, context_truncated = render_nodes(
+        preset.context, source, total_budget=preset.total_budget
+    )
+    diagnostics.extend(context_diags)
+    stats.extend(context_stats)
+
+    messages: list[dict] = [{"role": "system", "content": system_content}]
+    context = context_message(context_content)
+    if context is not None:
+        messages.append(context)
 
     if diagnostics:
         # The request path stays silent; the preview endpoint surfaces these.
@@ -358,15 +343,60 @@ def expand(
         )
 
     return Expansion(
-        messages=[
-            {"role": "system", "content": system_content},
-            {"role": "user", "content": user_content},
-        ],
+        messages=messages,
         diagnostics=diagnostics,
         node_stats=stats,
         system_chars=len(system_content),
-        context_chars=len(user_body),
+        context_chars=len(context_content),
         system_warning=len(system_content) > SYSTEM_WARN_CHARS,
         # A total-budget cut is itself the "configuration is off" signal.
-        context_warning=total_truncated,
+        context_warning=context_truncated,
+        system_content=system_content,
+        context_content=context_content,
     )
+
+
+def mode_label(mode: str) -> str:
+    return MODE_LABELS[mode]
+
+
+def input_content(
+    *,
+    mode: str,
+    player_id: str | None = None,
+    player_action: str | None = None,
+    text: str | None = None,
+) -> str:
+    """The dynamic current input tail ``T``: facts only, no instructions.
+
+    Order: current mode value, current player identifier (or 未指定), the
+    player action when non-empty, and the current interaction input when
+    non-empty and not identical to the player action (an immersive auto
+    trigger writes its text as the draft, so it appears once as 玩家行动).
+    """
+    lines = [f"当前模式：{mode_label(mode)}"]
+    player = player_id.strip() if player_id else ""
+    lines.append(f"当前玩家角色：{player or UNSET_PLAYER_LABEL}")
+    action = player_action.strip() if player_action else ""
+    if action:
+        lines.append(f"玩家行动：{action}")
+    input_text = text.strip() if text else ""
+    if input_text and input_text != action:
+        lines.append(input_text)
+    return "\n".join(lines)
+
+
+def input_message(
+    *,
+    mode: str,
+    player_id: str | None = None,
+    player_action: str | None = None,
+    text: str | None = None,
+) -> dict:
+    """The current input tail as a user message (one renderer for all paths)."""
+    return {
+        "role": "user",
+        "content": input_content(
+            mode=mode, player_id=player_id, player_action=player_action, text=text
+        ),
+    }

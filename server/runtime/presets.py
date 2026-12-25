@@ -101,6 +101,7 @@ def _serialize(preset: PromptPreset) -> str:
     """File bytes keep every id; only the fingerprint strips them."""
     payload = preset.model_dump(mode="json", exclude_none=True)
     payload["total_budget"] = preset.total_budget
+    payload.setdefault("history", {})["budget"] = preset.history.budget
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 

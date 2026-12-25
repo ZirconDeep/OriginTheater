@@ -193,6 +193,18 @@ class PlayerResponse(BaseModel):
     player_entity: str | None
 
 
+class PlayerActionRequest(BaseModel):
+    """The player-action draft text; empty/whitespace clears the draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+class PlayerActionResponse(BaseModel):
+    text: str
+
+
 class ExternalRootRequest(BaseModel):
     """One author-granted external read directory."""
 

@@ -6,7 +6,8 @@ written by one part of the engine, named here so a reader knows where to look.
 ``GenerationContext`` is built once by ``server.interface.flow`` before the
 task starts and is read-only everywhere else. ``Request`` is built by
 ``GenerationRunner.start_story_turn`` / ``start_director_turn`` and rebuilt
-by ``_resume_request``; it is read-only everywhere else.
+by ``_resume_request``; it is read-only everywhere else. There is no
+entry-specific prompt: the channel and kind only label events for the UI.
 
 ``LoopState`` is mutable, rebuilt from the log and never persisted:
 
@@ -37,11 +38,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from server.llm import prompts
 from server.runtime.credentials import ModelProfile
 from server.world import events as ev
 from server.world.world_file import utc_now_iso
+
+if TYPE_CHECKING:
+    from server.engine.assembly import RoundSnapshot
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,9 @@ class GenerationContext:
     profile_name: str
     profile: ModelProfile
     player: prompts.ConceptEntry | None = None
+    # The runtime player pointer (which entity the player plays), frozen for
+    # this interaction; None when unset.
+    player_id: str | None = None
     # Author-granted external read roots, frozen for this interaction.
     grants: tuple[Path, ...] = ()
 
@@ -71,10 +79,11 @@ class Request:
     # Input kind (player_action / continue / message), distinct from StreamDelta.kind.
     kind: str
     text: str | None
-    entry: str
     narrative_path: str
     user_event_id: str
-    conversation: tuple[tuple[str, str], ...] = ()
+    player_id: str | None = None
+    player_action: str | None = None
+    snapshot: RoundSnapshot | None = None
     resume: bool = False
     started_at: str = field(default_factory=utc_now_iso)
 
@@ -84,7 +93,7 @@ class LoopState:
     """Mutable loop state; rebuilt from the log, never persisted."""
 
     messages: list[dict]
-    # The preset identity behind messages[0:2]; recorded on every model_reply.
+    # The preset identity behind the assembled prefix; recorded on every model_reply.
     preset_id: str | None = None
     preset_hash: str | None = None
     step: int = 0

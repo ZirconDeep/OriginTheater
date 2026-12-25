@@ -2,9 +2,9 @@ import { useEffect, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { api, errorMessage, queryKeys } from '../api/client'
-import { isGroup, type PromptTreeNode } from '../lib/promptTree'
+import { isGroup, type PromptTreeNode, type RoundHistoryNode } from '../lib/promptTree'
 
-export type Entries = 'advance' | 'chat' | 'both'
+export type PromptGroup = 'system' | 'context'
 
 function ReferencePicker({
   worldId,
@@ -66,13 +66,13 @@ type ArboristRowProps = {
   nodeApi: ArboristNodeApi
   style: CSSProperties
   dragHandle?: (el: HTMLDivElement | null) => void
-  section: 'system' | 'user'
+  section: PromptGroup
   selectedId: string | null
   previewing: boolean
   disabled: boolean
   onOpen: (id: string) => void
   onQuickPreview: (id: string) => void
-  onToggleNode: (section: 'system' | 'user', id: string, enabled: boolean) => void
+  onToggleNode: (section: PromptGroup, id: string, enabled: boolean) => void
 }
 
 export function NodeRow({
@@ -117,11 +117,6 @@ export function NodeRow({
         )}
         <button type="button" className="prompt-node-name" onClick={() => onOpen(node.id)}>
           {node.name}
-          {node.entries !== 'both' ? (
-            <span className="prompt-node-badge">
-              {node.entries === 'advance' ? '推进' : '对话'}
-            </span>
-          ) : null}
           {node.budget ? <span className="prompt-node-badge">≤{node.budget}</span> : null}
           {groupRow && node.children.length ? (
             <span className="prompt-node-badge">{node.children.length}</span>
@@ -143,6 +138,7 @@ export function NodeRow({
           <label title={node.enabled ? '启用' : '禁用'}>
             <input
               type="checkbox"
+              aria-label={`启用节点 ${node.name}`}
               checked={node.enabled}
               disabled={disabled}
               onClick={(event) => event.stopPropagation()}
@@ -224,18 +220,6 @@ export function NodeEditDialog({
             />
           </label>
           <label>
-            入口
-            <select
-              value={node.entries}
-              disabled={disabled}
-              onChange={(event) => onChange({ entries: event.target.value as Entries })}
-            >
-              <option value="both">两者</option>
-              <option value="advance">剧情推进</option>
-              <option value="chat">导演对话</option>
-            </select>
-          </label>
-          <label>
             预算（字符，留空不限）
             <input
               value={node.budget === null ? '' : String(node.budget)}
@@ -268,7 +252,7 @@ export function NodeEditDialog({
         ) : (
           <>
             <label className="prompt-dialog-text">
-              文本（支持 {'{{player}}'}、{'{{concepts}}'} 等变量与 {'{{path:相对路径}}'} 引用）
+              文本（支持 {'{{plot.recent}}'}、{'{{world.name}}'} 等变量与 {'{{path:相对路径}}'} 引用）
               <textarea
                 rows={12}
                 value={node.text ?? ''}
@@ -312,11 +296,138 @@ export function NodeEditDialog({
               </>
             ) : (
               <p className="prompt-node-preview-empty">
-                该节点在当前入口下不渲染（入口不匹配或已禁用），或尚未保存。
+                该节点在预览中未渲染（可能已禁用），或尚未保存。
               </p>
             )
           ) : null}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** The one engine-owned history node: no text, no children, no drag handle. */
+export function HistoryRow({
+  node,
+  selected,
+  disabled,
+  onOpen,
+  onToggle,
+}: {
+  node: RoundHistoryNode
+  selected: boolean
+  disabled: boolean
+  onOpen: () => void
+  onToggle: (enabled: boolean) => void
+}) {
+  return (
+    <div className="prompt-arborist-row">
+      <div
+        className={`prompt-node-row prompt-history-row${selected ? ' selected' : ''}${node.enabled ? '' : ' disabled'}`}
+      >
+        <span className="prompt-fold prompt-leaf" aria-hidden="true">
+          ·
+        </span>
+        <button type="button" className="prompt-node-name" onClick={onOpen}>
+          {node.name}
+          <span className="prompt-node-badge">引擎节点</span>
+          {node.budget ? <span className="prompt-node-badge">≤{node.budget}</span> : null}
+        </button>
+        <span className="prompt-node-actions">
+          <label title={node.enabled ? '启用' : '禁用'}>
+            <input
+              type="checkbox"
+              aria-label={`启用${node.name}`}
+              checked={node.enabled}
+              disabled={disabled}
+              onChange={(event) => onToggle(event.target.checked)}
+            />
+          </label>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** Name/enabled/budget only: history has no editable text or children. */
+export function HistoryEditDialog({
+  node,
+  budgetText,
+  budgetValid,
+  disabled,
+  onChange,
+  onBudgetChange,
+  onClose,
+}: {
+  node: RoundHistoryNode
+  budgetText: string
+  budgetValid: boolean
+  disabled: boolean
+  onChange: (patch: Partial<RoundHistoryNode>) => void
+  onBudgetChange: (raw: string) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return (
+    <div className="prompt-dialog-overlay" onClick={onClose}>
+      <div
+        className="prompt-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`编辑历史节点 ${node.name}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="prompt-dialog-head">
+          <h2>编辑本轮历史</h2>
+          <button type="button" onClick={onClose} aria-label="关闭编辑" title="关闭编辑（Esc）">
+            ✕
+          </button>
+        </div>
+
+        <div className="prompt-dialog-fields">
+          <label>
+            名称
+            <input
+              autoFocus
+              value={node.name}
+              disabled={disabled}
+              onChange={(event) => onChange({ name: event.target.value })}
+            />
+          </label>
+          <label>
+            预算（字符，留空不限）
+            <input
+              value={budgetText}
+              disabled={disabled}
+              onChange={(event) => onBudgetChange(event.target.value)}
+            />
+          </label>
+          {!budgetValid ? (
+            <span className="prompt-tree-error">历史预算必须是正整数或留空</span>
+          ) : null}
+          <label className="prompt-dialog-check">
+            <input
+              type="checkbox"
+              checked={node.enabled}
+              disabled={disabled}
+              onChange={(event) => onChange({ enabled: event.target.checked })}
+            />
+            启用
+          </label>
+        </div>
+
+        <p className="prompt-dialog-note">
+          本轮历史由引擎填充同一剧情轮内已完成交互的原始消息，按预算移出最旧整条；没有可编辑正文或子节点，也不能拖动。
+        </p>
       </div>
     </div>
   )

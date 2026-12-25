@@ -1,8 +1,8 @@
 ---
 type: Plan
-title: 上下文树与剧情轮历史（草案）
+title: 上下文树与剧情轮历史
 description: 把上下文边界扩到剧情轮：同一轮内后续交互直接继承已完成交互的原始工具轨迹，跨轮历史只用现有 read/list 按需读取；生成只有一个导演交互入口，当前模式只给当前模式值；静态规则 system、世界快照 context（用户选配概念/引用在前、最近正文在后）、稳态追加并可移出最旧整条的历史 history 与当前输入尾部构成上下文装配结构，兼容 harness 式前缀缓存。玩家行动作为可变信息放当前输入尾部。
-status: draft
+status: stable
 stale_after: "2027-03-31T00:00:00Z"
 ---
 
@@ -50,13 +50,14 @@ stale_after: "2027-03-31T00:00:00Z"
 - **SillyTavern**：线性聊天历史，加上受控世界书条目、摘要/向量记忆与最近历史，按窗口滑动、摘要或召回；没有按剧情章节清空上下文的硬边界。这里借它的“世界信息按用户配置注入”，但不复制全量世界书注入。
 - **OriginTheater 的选择**：轮内像 harness——静态规则与世界快照在前，历史消息原样追加，当前输入只加在末尾；轮间像章节——新轮重新装配系统规则与最新世界快照，旧轮原始轨迹只供模型按需 `read`。缓存友好的约束同时要求：稳定的放前面，会变的放后面，历史消息不改写。
 
-# 现状（改造前）
+# 现状（实现后）
 
-- 提示词预设为 `schema_version: 1`，固定两个顶层分组 `system` / `user`；节点带 `entries` 入口过滤，`total_budget` 只约束 `user` 组数据注入正文。
-- 当前 `user` 混放玩家角色、最近正文、全量概念、最近对话、创作模式说明与本次输入；每个新交互重算，无法作为原始历史缓存前缀。
-- 展开器只产出 `[system, user]`；`messages[2]` 起由引擎管理，没有轮内历史层。
-- 当前 `generate` 两种模式均可由剧情页输入触发，`chat` 仅创作模式；批准续行会重新展开 `system` + `user`。
-- `WorldLocks` 保证单世界顺序执行；交互记录在 `plot/round-XX/director.jsonl`；运行时的玩家指针保存在 `data/state/players.json`。
+- 提示词预设升为 `schema_version: 2`（`server/llm/preset.py`），顶层为 `system` / `context` / `history`；`PresetNode` 不再有 `entries`，`history` 是单个 `HistoryNode`（`id` / `name` / `enabled` / `budget`）。默认预设为统一静态规则 + 仅含「最近正文」的 `context` + 启用、预算 16000 的 `history`；不做 v1 预设迁移，旧版本文件报 `unsupported_version`。[M4 自由提示词树](/plans/m4-prompt-tree.md)
+- 装配结果不再固定为两条消息：`system`（静态规则 + 工具规则尾）、`context`（独立 `user` 角色数据消息，空则跳过）、`history` 节点输出（本轮已完成交互原始轨迹，裁剪时前置非持久边界提示）、当前 `T`（动态模式/玩家标识/玩家行动/本次输入）依次进入请求；`messages.replay` 仍只重放当前交互自己的事件。
+- 每轮首个交互的 `user` 事件保存 `system_snapshot` / `context_snapshot`，并冻结 `history_enabled` / `history_budget` 与 `preset_id` / `preset_hash`；同轮后续交互复用该轮快照与历史配置，批准续行读日志快照而不是重展开（取代旧 PT-D12 重展开行为），缺少快照或非法字段直接报错，不做旧日志回退。`user` 事件还保存 `player` / `player_action` 请求时快照，历史投影只读日志。
+- 玩家行动文件 `plot/round-XX/player-action.md` 为正文级世界文件；创作模式剧情页保存草稿（`GET/PUT /api/worlds/{world_id}/player-action`），不触发导演交互；沉浸模式剧情页输入自动写入草稿并触发同一导演生成。草稿作为 `AppOwned.draft` 豁免生成与批准等门禁，随写入 `narrative.md` 的变更集一起应用提交（方案 2）；只有世界更新时它保持未提交。回退、分支、切线路、编辑重发等重建工作区的历史操作仍要求工作区干净（包括该草稿，需先清空/处理），以免覆盖作者草稿。
+- HTTP 上 `POST …/generations` 仅沉浸模式自动触发，`POST …/director/messages` 仅创作模式手动触发；二者共用同一 `GenerationRunner` 与统一装配路径，请求不再带 `entry`。创作模式 `edit_input` 对旧 story 输入返回 `mode_blocked`；创作模式剧情页输入只保存玩家行动草稿。
+- 运行时玩家指针仍保存在 `data/state/players.json`，可在无生成、无未闭合交互时于同轮切换；`WorldLocks` 单世界顺序执行，`plot/round-XX/director.jsonl` 仍是 append-only 交互事件日志。
 
 # 上下文树结构
 
@@ -105,7 +106,7 @@ ContextPreset
 ### 世界快照 `context`
 
 - 默认内容与顺序：**用户选配的概念/文件引用 → 最近正文**，二者进入该轮时取快照、轮内不刷新；最近正文是最近一个已结束轮的 `narrative.md` + `player-action.md`。当前轮的玩家行动不进 `context`（它可能改，放当前输入尾部）；旧轮玩家行动随正文部分发送。`玩家角色`不再展开全文：当前输入尾部只填运行时指针标识（是哪个角色）；`{{player}}` 变量也只解析为该标识；`已沉淀概念`与`最近对话`移除；静态规则全部移入 `system`。
-- 用户要常驻的概念自己用 `{{path:路径}}` 或后续受控选择器加入 `context`，并受该区预算约束；`{{concepts}}` 即使用户变量支持也默认禁用；模型需要其他概念时用 `list` / `read` 自行发现。
+- 用户要常驻的概念自己用 `{{path:路径}}` 或后续受控选择器加入 `context`，并受该区预算约束；`{{concepts}}` 与 `{{chat.recent}}` 从默认预设移除（用户显式写入节点时仍可解析），模型需要其他概念时用 `list` / `read` 自行发现。
 - 固定性：`最近正文`与用户选配概念在进入该轮时取快照；轮内被模型修改时，**变更由工具结果与 history 体现**，不刷新快照。提示词规则需说明：快照是轮初资料，当前世界文件以实时 `read` / 工具结果为准。
 - 角色：按语义它不是系统行为指令，不放入 `system`；实现为历史前的独立 `user` 角色数据消息发送。若目标模型端点对开头连续 `user` 消息模板兼容性不好，可作为本轮历史首条用户消息的固定前导；当前实现选择独立数据消息。
 
@@ -120,7 +121,7 @@ ContextPreset
 | `enabled` | bool，默认 true | false 时不输出历史消息，也不输出裁剪提示 |
 | `budget` | 正整数或 null（null = 不限），默认 16000 | 本节点可输出的历史字符预算；按每条投影消息的紧凑 JSON 序列化字符数计（`json.dumps(message, ensure_ascii=False, separators=(",", ":"))` 的长度），边界提示不计；独立于 `context.total_budget`，不计入后者 |
 
-生成只有一个入口，默认树不再有 `advance` / `chat` 的 `entries` 过滤；`history` 也不按入口开关。暂不把根改造成任意类型节点列表：当前只有一种引擎生成块，第三个配置区已经足够；等出现第二种引擎块（摘要、检索召回）再泛化根节点。预设已升 `schema_version: 2`，`history` 有默认工厂；v1 旧预设的迁移见现状。
+生成只有一个入口，默认树不再有 `advance` / `chat` 的 `entries` 过滤；`history` 也不按入口开关。暂不把根改造成任意类型节点列表：当前只有一种引擎生成块，第三个配置区已经足够；等出现第二种引擎块（摘要、检索召回）再泛化根节点。预设已升 `schema_version: 2`，`history` 有默认工厂；不兼容旧 v1 预设。
 
 ## 历史选取与输出规则
 
@@ -139,7 +140,7 @@ ContextPreset
 
 - **保留**：该交互当时的当前输入尾部（含模式值、玩家角色标识、玩家行动、本次交互输入原文），每个模型步的 assistant 正文与 `tool_calls`（含写调用中的完整变更内容/编辑参数），每个调用的 `tool` 结果，已批准变更集的 `applied` 引擎回灌（现状只有已批准产生这种模型可见回灌），终态文本回复。
 - **不重放**：静态 `system`、历史前的 `context` 世界快照（它们只在请求头部出现一次，不逐轮重放）；模型的推理内容。这样不会在历史里堆叠重复的规则与旧世界快照。
-- **终态收尾**：非 `assistant` 终态（拒绝/取消/失败）在历史投影末尾追加合成的 `<engine_outcome status="rejected|cancelled|failed">` 消息（不是原始模型输入、不写入日志）；临时 `pending` 状态不重放。旧工具结果仍按原始内容重放，其“当时所见、可能已过期”的语义由提示词说明。
+- **终态收尾**：非 `assistant` 终态（拒绝/取消/失败）在历史投影中闭合未回答的 `tool_calls`（仅投影层补齐 `tool` 结果，不伪造日志记录）并在末尾追加合成的 `<engine_outcome status="rejected|cancelled|failed">` 消息（不是原始模型输入、不写入日志）；临时 `pending` 状态不重放。旧工具结果仍按原始内容重放，其“当时所见、可能已过期”的语义由提示词说明。
 
 ## 当前输入尾部 `input`
 
@@ -175,9 +176,9 @@ ContextPreset
 ## 与现有 M4 树的关系
 
 - 原 `system` / `user` 节点模型、变量、节点预算与编辑器交互能力沿用；去掉 `entries` 入口过滤的目标语义，`user` 组改名为 `context` 并固定在轮前，`system` 保持稳定统一的导演行为规则，`history` 增加在两者之后、输入尾部之前。
-- 默认预设调整方向：`system` 含导演人格、统一导演行为规则（原写作与对话规则合并，不再按入口分支）、模式规则（两种模式同一稳定文本）、概念规则；`context` 默认只含最近正文（用户可添加概念/文件引用）；移除玩家角色全文注入、已沉淀概念、最近对话节点；新增启用的 `history` 节点（预算 16000）；当前输入尾部由引擎生成，含玩家角色标识、玩家行动与本次输入。
+- 默认预设调整结果：`system` 含导演人格、统一导演行为规则（原写作与对话规则合并，不再按入口分支）、模式规则（两种模式同一稳定文本）、概念规则；`context` 默认只含最近正文（用户可添加概念/文件引用）；移除玩家角色全文注入、已沉淀概念、最近对话节点；新增启用的 `history` 节点（预算 16000）；当前输入尾部由引擎生成，含玩家角色标识、玩家行动与本次输入。
 - 编辑器显示「系统提示」「世界快照（context）」「本轮历史」三个可配置区；`history` 节点可开关、编辑名称/预算，不能编辑正文或拖入其他节点；预览按所选世界渲染完整消息序列（含快照、历史、裁剪提示与当前输入尾部示意），并回报选中/移出的交互数与字符量；未选世界时标注无法预览历史。
-- 预览响应 `messages` 包含系统、世界快照、历史消息与当前输入尾部占位，角色顺序与真实请求一致；既有 `system_chars`/`user_chars` 字段沿用（`user_chars` 指 context），并增加可选的历史选择统计字段（included/evicted/completed/chars/enabled/available）。
+- 预览响应 `messages` 包含系统、世界快照、历史消息与当前输入尾部占位，角色顺序与真实请求一致；`system_chars`/`context_chars` 字段沿用（`context_chars` 指 context），并增加可选的历史选择统计字段（included/evicted/completed/chars/enabled/available）。
 
 # 预算与上下文开销
 
@@ -207,11 +208,20 @@ ContextPreset
 
 **选定方案 2：轮内允许修改玩家行动，草稿随下一个写入 `narrative.md` 的变更集提交。** 游玩上的理由：创作模式里作者是在与导演协作写这一轮，尚未提交正文前随时可能根据讨论调整引导；若失败、取消后还要重试，也应当能先改行动再重试。沉浸模式由剧情页输入自动触发生成，生成本身就把这一轮推进到正文提交，天然没有轮内改动的窗口，但两种模式共享同一规则与文件语义。正文提交时玩家行动随之定稿成为正文的一部分，之后改的是下一轮的草稿。
 
-计划实现：`AppOwned.draft` 按路径豁免当前目标轮的玩家行动草稿（生成/批准等门禁）；模型写调用不能直接写/删该路径；当某组变更集包含本轮 `narrative.md` 时，引擎把草稿作为该变更集的操作并入（创建时的变更集卡片、preflight、before_sha256、批准与提交都包含它）；旧 pending 变更集在应用时也有兜底并入。只改世界设定的变更集不带走草稿；拒绝/取消时草稿留在工作区。回退、分支、切线路、编辑重发仍要求工作区干净，包括草稿。
+实现上：`AppOwned.draft` 按路径豁免当前目标轮的玩家行动草稿（生成/批准等门禁）；模型写调用不能直接写/删该路径；当某组变更集包含本轮 `narrative.md` 时，引擎在创建变更集时将草稿并入（变更集卡片、preflight、before_sha256、批准与提交都包含它，不做旧 pending 兜底）。只改世界设定的变更集不带走草稿；拒绝/取消时草稿留在工作区。回退、分支、切线路、编辑重发仍要求工作区干净，包括草稿。
 
 # 后续事项
 
 - 后续压缩：本轮不做摘要/工具结果清理，留下扩展位置。
 - 当前交互自身的超窗仍沿用失败；后续可加 harness 式压缩。
+
+# 实现结果
+
+- 预设与展开：`server/llm/preset.py`（schema v2、HistoryNode、统一静态导演规则默认预设、`preset_uses_variable`）、`server/llm/prompt_tree.py`（统一 system/context 展开、T 渲染、`{{player}}` 仅解析标识）、`server/runtime/presets.py`（v2-only 校验）。
+- 上下文与历史：`server/engine/assembly.py`（轮快照含 history 配置/preset 标识、系统/context/history/T 装配、resume 读日志快照、无旧日志回退）、`server/engine/history.py`（完成交互投影、未回答工具调用闭合、预算选取、边界提示、合成终态）、`server/engine/messages.py` / `generation.py` / `staging.py` / `interaction.py` / `terminal.py` / `tool_calls.py`。
+- 世界层：`server/world/paths.py` / `rounds.py`（`player-action.md` 读写与 `plot.recent` 合并）、`effects.py` / `files/ops.py` / `log_state.py` / `events/constructors.py` / `events/reader.py`（草稿豁免、随正文变更集一次并入、`user` 事件快照字段）。
+- 接口：`server/interface/flow.py` / `views.py`、`server/api/schemas.py` / `prompts.py` / `narrative.py`（玩家行动 GET/PUT、`generations` 仅沉浸、`director/messages` 仅创作、统一 runner、预览三区与历史统计）。
+- 前端：`web/src/pages/StoryPage.tsx`（创作保存玩家行动、沉浸自动触发）、`web/src/pages/PromptTreePage.tsx` / `PromptTreeParts.tsx`（系统提示/世界快照/本轮历史三区）、`web/src/lib/promptPreset.ts` / `promptTree.ts` / `storyAction.ts`、`web/src/api/client.ts` / `schema.d.ts`。
+- 测试：新增 `server/tests/test_context_tree.py` 与前端 `web/src/lib/storyAction.test.ts`，并更新既有预设、提示词、引擎、API、前端单元测试。
 
 关联记录：[M4 自由提示词树](/plans/m4-prompt-tree.md)、[生成层重做](/plans/generation-agent-loop.md)、[导演对话](/plans/director-chat.md)、[交互序号与提交主题](/plans/interaction-numbering.md)、[统一历史与回退分支](/plans/m3-history.md)、[Key Decisions](/decisions/key-decisions.md) D35、[Open Questions](/open-questions.md)。

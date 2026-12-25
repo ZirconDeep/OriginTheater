@@ -17,7 +17,7 @@ from server.runtime import modes as runtime_modes
 from server.runtime import players as runtime_players
 from server.runtime.dirs import DataLayout
 from server.world import attribution as att
-from server.world import files, revision
+from server.world import files, revision, rounds
 from server.world import views as vw
 from server.world.paths import INDEX_FILE
 
@@ -180,6 +180,43 @@ async def choose_player(
         revision.bump(opened.path)
     logger.info("World %s player entity set to %s", world_id, cleaned)
     return {"player_entity": cleaned}
+
+
+async def get_player_action(
+    layout: DataLayout,
+    locks: WorldLocks,
+    world_id: str,
+) -> dict[str, Any]:
+    """The target round's uncommitted player-action draft ('' when absent)."""
+    async with locks.get(world_id):
+        opened = await asyncio.to_thread(inspect, layout, world_id)
+        round_no = await asyncio.to_thread(rounds.target_round_number, opened.path)
+        text = await asyncio.to_thread(rounds.read_player_action, opened.path, round_no)
+    return {"text": text}
+
+
+async def save_player_action(
+    layout: DataLayout,
+    runner: GenerationRunner,
+    locks: WorldLocks,
+    world_id: str,
+    *,
+    text: str,
+) -> dict[str, Any]:
+    """Save or clear the target round's draft; never generates or commits."""
+    async with locks.get(world_id):
+        opened = await asyncio.to_thread(inspect, layout, world_id)
+        if runner.runs.is_generating(world_id):
+            raise Conflict("a generation is already running", reason="generating")
+        status = await asyncio.to_thread(status_of, opened.path)
+        require_no_open(status)
+        round_no = await asyncio.to_thread(rounds.target_round_number, opened.path)
+        stored = await asyncio.to_thread(rounds.write_player_action, opened.path, round_no, text)
+        await asyncio.to_thread(revision.bump, opened.path)
+    logger.info(
+        "World %s player action saved (round %02d, %d chars)", world_id, round_no, len(stored)
+    )
+    return {"text": stored}
 
 
 async def world_tree(layout: DataLayout, locks: WorldLocks, world_id: str) -> dict[str, Any]:

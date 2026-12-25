@@ -13,6 +13,11 @@ import { useDisplayPrefs } from '../hooks/useDisplayPrefs'
 import { confirmRollback, useAfterHistoryChange } from '../hooks/useHistoryChange'
 import { useHistoryGate } from '../hooks/useHistoryGate'
 import { usePlugins } from '../hooks/usePlugins'
+import {
+  playerActionDraftForSave,
+  playerActionDraftReady,
+  storyTrigger,
+} from '../lib/storyAction'
 
 const MIN_SIDEBAR_WIDTH = 64
 const MIN_STORY_WIDTH = 96
@@ -40,7 +45,11 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   const queryClient = useQueryClient()
   const nextSignal = useUnmountAbortSignal()
   const { prefs, update } = useDisplayPrefs(worldId)
-  const [playerAction, setPlayerAction] = useState('')
+  // The local edit of the stored player-action draft. `null` means "show the
+  // server draft"; tagging the edit with its world makes a world switch fall
+  // back to the new world's draft without an effect.
+  const [playerActionEdit, setPlayerActionEdit] = useState<{ worldId: string; text: string } | null>(null)
+  const [actionSaveWorld, setActionSaveWorld] = useState<string | null>(null)
   const [dragRightWidth, setDragRightWidth] = useState<number | null>(null)
   const pageRef = useRef<HTMLElement>(null)
   const storyRoundsRef = useRef<HTMLDivElement>(null)
@@ -62,6 +71,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
   const runQuery = useRun(worldId, opened)
   const historyGate = useHistoryGate(worldId, opened)
+  const mode = runQuery.data?.mode ?? storyQuery.data?.mode ?? 'creative'
 
   const generating = runQuery.data?.busy ?? false
 
@@ -70,6 +80,26 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     queryFn: ({ signal }) => api.directorEvents(worldId, signal),
     enabled: opened && withRail,
   })
+
+  // The story textarea edits the round's player-action draft. In creative
+  // mode this is only ever loaded/saved here; in immersive mode the same
+  // draft seeds the input that auto-triggers the single director generation.
+  const playerActionQuery = useQuery({
+    queryKey: queryKeys.playerAction(worldId),
+    queryFn: ({ signal }) => api.getPlayerAction(worldId, signal),
+    enabled: opened && withRail,
+  })
+  const storedAction = playerActionQuery.data?.text ?? ''
+  const playerAction =
+    playerActionEdit !== null && playerActionEdit.worldId === worldId
+      ? playerActionEdit.text
+      : storedAction
+  const actionDirty = playerAction !== storedAction
+  // Until the GET resolves with draft data the textarea must stay read-only:
+  // a failed load is not an empty draft, and saving/continuing from it would
+  // overwrite or silently ignore the hidden server text.
+  const draftReady = playerActionDraftReady(playerActionQuery)
+  const draftError = playerActionQuery.error ?? null
 
   // An input edit resets the line before the new generation starts: every
   // world query is stale at once.
@@ -133,8 +163,21 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   const generateMutation = useMutation({
     mutationFn: (trigger: Trigger) => api.generate(worldId, trigger, nextSignal()),
     onSuccess: () => {
-      setPlayerAction('')
+      setPlayerActionEdit((prev) => (prev?.worldId === worldId ? null : prev))
+      // A trigger may consume the draft or (continue) preserve it on the
+      // server. Keep the last known value while refetching; draftReady locks
+      // the controls until the authoritative server value arrives.
+      queryClient.invalidateQueries({ queryKey: queryKeys.playerAction(worldId) })
       refreshWorld(queryClient, worldId)
+    },
+  })
+
+  const saveActionMutation = useMutation({
+    mutationFn: (text: string) => api.savePlayerAction(worldId, text, nextSignal()),
+    onMutate: () => setActionSaveWorld(worldId),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(queryKeys.playerAction(worldId), saved)
+      setPlayerActionEdit((prev) => (prev?.worldId === worldId ? null : prev))
     },
   })
 
@@ -272,7 +315,6 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   const rounds = story?.rounds ?? []
   const hasRound = rounds.length > 0
   const run = runQuery.data
-  const mode = run?.mode ?? story?.mode ?? 'creative'
   const pendingChangeSet = run?.pending_change_set ?? null
   const generationBusy = generating || generateMutation.isPending
   const canAct =
@@ -287,10 +329,12 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     run?.interaction_id != null ||
     runQuery.isPending ||
     runQuery.error != null
-  const trimmed = playerAction.trim()
-  const trigger: Trigger = trimmed
-    ? { type: 'player_action', text: trimmed }
-    : { type: 'continue' }
+  const trigger: Trigger = storyTrigger(playerAction)
+  const creative = mode === 'creative'
+  const storyInputEditable = canAct && draftReady && !saveActionMutation.isPending
+  const storyEditReason =
+    historyGate.blockedReason ?? (creative ? '创作模式下剧情输入已改为玩家行动草稿，不能编辑重发' : null)
+  const saveFeedbackMatchesWorld = actionSaveWorld === worldId
   const currentTip = story?.world.tip ?? null
 
   let middle: ReactNode
@@ -335,7 +379,11 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
         <div className="story-rounds" ref={storyRoundsRef}>
           {rounds.length === 0 ? (
-            <p className="meta">还没有剧情。写下你的行动，或直接继续推进。</p>
+            <p className="meta">
+              {creative
+                ? '还没有剧情。写下并保存玩家行动草稿，或在导演界面发起导演交互。'
+                : '还没有剧情。写下你的行动，或直接继续推进。'}
+            </p>
           ) : (
             rounds.map((round) => {
               const narrativeId =
@@ -348,6 +396,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
                   worldId={worldId}
                   currentTip={currentTip}
                   historyReason={historyGate.blockedReason}
+                  storyEditReason={storyEditReason}
                   rollbackPending={roundRollbackMutation.isPending}
                   onRollback={(nodeSha) => {
                     if (confirmRollback()) {
@@ -364,29 +413,98 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
         <div className="story-input">
           <label className="visually-hidden" htmlFor="story-action">
-            你的行动（留空则继续推进）
+            {creative ? '玩家行动（仅保存为草稿，不触发生成）' : '你的行动（留空则继续推进）'}
           </label>
+          {draftError !== null ? (
+            <div className="story-draft-status">
+              <ErrorAlert error={draftError} prefix="无法加载玩家行动草稿：" />
+              <button
+                type="button"
+                className="story-draft-retry"
+                onClick={() => void playerActionQuery.refetch()}
+                disabled={playerActionQuery.isFetching}
+              >
+                {playerActionQuery.isFetching ? '重新加载中…' : '重新加载玩家行动草稿'}
+              </button>
+            </div>
+          ) : playerActionQuery.isPending ? (
+            <p className="meta story-draft-loading" role="status">
+              正在加载玩家行动草稿…
+            </p>
+          ) : null}
           <div className="story-input-row">
             <textarea
               id="story-action"
               rows={2}
-              placeholder="你的行动（留空则继续推进）"
+              placeholder={
+                draftError !== null
+                  ? '玩家行动草稿加载失败，请重新加载后再编辑'
+                  : !draftReady
+                    ? '正在加载玩家行动草稿…'
+                    : creative
+                      ? '写下本轮玩家行动，仅作为导演交互时的参考资料；保存不会推进剧情'
+                      : '你的行动（留空则继续推进）'
+              }
               value={playerAction}
-              onChange={(event) => setPlayerAction(event.target.value)}
-              disabled={!canAct}
+              onChange={(event) => {
+                if (saveActionMutation.isError) {
+                  saveActionMutation.reset()
+                }
+                setPlayerActionEdit({ worldId, text: event.target.value })
+              }}
+              disabled={!storyInputEditable}
             />
-            <button
-              type="button"
-              className="story-send"
-              aria-label={hasRound ? '推进（新的一轮）' : '开始剧情'}
-              title={hasRound ? '推进（新的一轮）' : '开始剧情'}
-              onClick={() => generateMutation.mutate(trigger)}
-              disabled={!canAct || generateMutation.isPending}
-            >
-              ↑
-            </button>
+            {creative ? (
+              <button
+                type="button"
+                className="story-save"
+                onClick={() => {
+                  if (!draftReady) {
+                    return
+                  }
+                  saveActionMutation.mutate(playerActionDraftForSave(playerAction))
+                }}
+                disabled={!storyInputEditable || !actionDirty}
+                title="保存本轮玩家行动草稿（不触发生成）"
+              >
+                {saveActionMutation.isPending ? '保存中…' : '保存玩家行动'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="story-send"
+                aria-label={hasRound ? '推进（新的一轮）' : '开始剧情'}
+                title={hasRound ? '推进（新的一轮）' : '开始剧情'}
+                onClick={() => {
+                  if (!draftReady) {
+                    return
+                  }
+                  generateMutation.mutate(trigger)
+                }}
+                disabled={!canAct || !draftReady || generateMutation.isPending}
+              >
+                ↑
+              </button>
+            )}
           </div>
-          <ErrorAlert error={generateMutation.error} />
+          {creative ? (
+            <>
+              <ErrorAlert
+                error={saveFeedbackMatchesWorld ? saveActionMutation.error : null}
+                prefix="保存玩家行动失败："
+              />
+              {saveFeedbackMatchesWorld && saveActionMutation.isSuccess && !actionDirty ? (
+                <p className="meta story-action-saved" role="status">
+                  已保存玩家行动草稿（未提交，不会触发生成）
+                </p>
+              ) : null}
+              <p className="meta">
+                玩家行动是未提交草稿，不显示为剧情交互；导演交互时随当前输入发送，随下一次正文提交。
+              </p>
+            </>
+          ) : (
+            <ErrorAlert error={generateMutation.error} />
+          )}
         </div>
       </>
     )

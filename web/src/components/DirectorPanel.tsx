@@ -263,6 +263,7 @@ function RoundBlock({
   onReject,
   onReplayStarted,
   directorEditReason,
+  storyEditReason,
 }: {
   worldId: string
   historyReason: string | null
@@ -276,6 +277,7 @@ function RoundBlock({
   onReject: () => void
   onReplayStarted: () => void
   directorEditReason: string | null
+  storyEditReason: string | null
 }) {
   return (
     <section className="director-round" data-round={group.round ?? undefined}>
@@ -303,7 +305,7 @@ function RoundBlock({
                 )
               }
               const editable = item.event === 'user' && item.node !== null
-              const editReason = item.channel === 'director' ? directorEditReason : historyReason
+              const editReason = item.channel === 'director' ? directorEditReason : storyEditReason
               const editControl =
                 editable && item.node ? (
                   <InputEditor
@@ -519,6 +521,8 @@ export function DirectorPanel({
   const isInterrupted = hasOpenInteraction && !run.busy && pendingChangeSet === null
   const directorEditReason =
     historyReason ?? (creative ? null : '沉浸模式下不能编辑导演对话')
+  const storyEditReason =
+    historyReason ?? (creative ? '创作模式下剧情输入已改为玩家行动草稿，不能编辑重发' : null)
   const items = messages ?? []
   const thread = buildDirectorThreadModel(items, pendingChangeSet)
   const groups = thread.groups
@@ -588,6 +592,7 @@ export function DirectorPanel({
             onReject={() => pendingChangeSet && rejectMutation.mutate(pendingChangeSet.change_set_id)}
             onReplayStarted={onReplayStarted}
             directorEditReason={directorEditReason}
+            storyEditReason={storyEditReason}
           />
         ))}
         {run.busy && <p className="meta director-thinking">导演思考中…</p>}

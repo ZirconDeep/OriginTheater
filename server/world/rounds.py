@@ -9,10 +9,13 @@ from pathlib import Path
 
 from server.runtime.fs import write_bytes_atomic
 from server.world.paths import (
+    NARRATIVE_FILE,
+    PLAYER_ACTION_FILE,
     PLOT_DIR,
     ROUND_DIR_PATTERN,
     director_log_path,
     narrative_path,
+    player_action_path,
     plot_dir,
     round_dir,
     round_dir_name,
@@ -80,6 +83,14 @@ def round_relative_path(round_no: int, filename: str) -> str:
     return f"{round_relative_dir(round_no)}/{filename}"
 
 
+def narrative_relative_path(round_no: int) -> str:
+    return round_relative_path(round_no, NARRATIVE_FILE)
+
+
+def player_action_relative_path(round_no: int) -> str:
+    return round_relative_path(round_no, PLAYER_ACTION_FILE)
+
+
 def narrative_body(text: str) -> str:
     """The prose of a narrative file without its frontmatter block."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -89,3 +100,23 @@ def narrative_body(text: str) -> str:
     if end == -1:
         return normalized
     return normalized[end + 5 :].lstrip("\n")
+
+
+def read_player_action(world_dir: Path, round_no: int) -> str:
+    """The current draft text of a round's player action ('' when absent)."""
+    from server.world import files
+
+    return files.read_world_text(world_dir, player_action_relative_path(round_no)) or ""
+
+
+def write_player_action(world_dir: Path, round_no: int, text: str) -> str:
+    """Write or remove the uncommitted player-action draft; returns its text."""
+    cleaned = text.strip()
+    target = player_action_path(world_dir, round_no)
+    if not cleaned:
+        if target.is_file():
+            target.unlink()
+        return ""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write_bytes_atomic(target, cleaned.encode("utf-8"))
+    return cleaned

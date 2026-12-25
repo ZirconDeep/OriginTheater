@@ -47,9 +47,11 @@ def player_character_entry(
     world_id: str,
     *,
     concepts: Sequence[files.ConceptFile] | None = None,
+    entity_id: str | None = None,
 ) -> prompts.ConceptEntry | None:
     """The designated player entity, or None when unset, missing or not a character."""
-    entity_id = runtime_players.get_player(layout, world_id)
+    if entity_id is None:
+        entity_id = runtime_players.get_player(layout, world_id)
     if entity_id is None:
         return None
     members = entity_members(world_dir, entity_id, concepts=concepts)
@@ -61,21 +63,12 @@ def player_character_entry(
             world_id,
         )
         return None
-    contents = [member.raw for member in members]
-    if len(members) == 1:
-        combined_markdown = contents[0]
-    else:
-        combined_markdown = "\n\n".join(
-            f"### {member.path}（{member.type}）— {member.title}\n{content.strip()}"
-            for member, content in zip(members, contents, strict=True)
-        )
     return prompts.ConceptEntry(
         path=entity_id,
         type=character.type,
         title=character.title,
         description=character.description,
         body="\n\n".join(member.body for member in members),
-        combined_markdown=combined_markdown,
         entity=entity_id,
     )
 
@@ -106,10 +99,12 @@ def narrative_target(world_dir: Path) -> tuple[int, str]:
 
 
 def latest_narrative(world_dir: Path) -> str:
-    """The previous round's narrative, or empty when it is unreadable.
+    """The previous round's narrative plus its player action, or empty.
 
     Read through the contained helper so a non-UTF-8 file degrades to "no prior
-    narrative" instead of failing the whole generation.
+    narrative" instead of failing the whole generation. A completed round's
+    player action is narrative-level content: it is sent together with that
+    round's narrative as the 正文 portion.
     """
     numbers = rounds.narrative_rounds(world_dir)
     if not numbers:
@@ -119,7 +114,11 @@ def latest_narrative(world_dir: Path) -> str:
     if text is None:
         logger.warning("Previous narrative is unreadable: %s", relative)
         return ""
-    return rounds.narrative_body(text)
+    body = rounds.narrative_body(text)
+    action = rounds.read_player_action(world_dir, numbers[-1])
+    if action.strip():
+        return body.rstrip() + "\n\n" + action.strip()
+    return body
 
 
 def concept_entries(world_dir: Path) -> tuple[prompts.ConceptEntry, ...]:
@@ -145,6 +144,7 @@ class InteractionSource:
     round_no: int
     narrative_path: str
     player: prompts.ConceptEntry | None
+    player_id: str | None
     conversation: tuple[tuple[str, str], ...]
 
 
@@ -154,16 +154,25 @@ def interaction_source(
     world_dir: Path,
     *,
     world_name: str,
-    entry: str,
+    include_player: bool = False,
+    include_chat_recent: bool = False,
 ) -> InteractionSource:
     """Freeze the round, player and optional chat projection in one place."""
     round_no, narrative_path = narrative_target(world_dir)
+    player_id = runtime_players.get_player(layout, world_id)
+    player = (
+        player_character_entry(layout, world_dir, world_id, entity_id=player_id)
+        if include_player and player_id is not None
+        else None
+    )
+    conversation = legacy_chat_exchanges(world_dir) if include_chat_recent else ()
     return InteractionSource(
         world_name=world_name,
         round_no=round_no,
         narrative_path=narrative_path,
-        player=player_character_entry(layout, world_dir, world_id),
-        conversation=legacy_chat_exchanges(world_dir) if entry == "chat" else (),
+        player=player,
+        player_id=player_id,
+        conversation=conversation,
     )
 
 
@@ -174,7 +183,10 @@ def data_source(
     round_no: int,
     narrative_path: str,
     player: prompts.ConceptEntry | None = None,
-    conversation: Sequence[tuple[str, str]] = (),
+    player_id: str | None = None,
+    conversation: Sequence[tuple[str, str]] | None = None,
+    include_concepts: bool = True,
+    include_chat_recent: bool = False,
 ) -> prompt_tree.DataSource:
     """The world half of one request, composed once for the loop and the preview.
 
@@ -187,13 +199,20 @@ def data_source(
         def read_file(relative: str) -> str | None:
             return files.read_world_text(world_dir, relative)
 
+    if conversation is None:
+        conversation = (
+            legacy_chat_exchanges(world_dir)
+            if world_dir is not None and include_chat_recent
+            else ()
+        )
     return prompt_tree.DataSource(
         world_name=world_name,
         round_no=round_no,
         narrative_path=narrative_path,
         narrative=latest_narrative(world_dir) if world_dir else "",
         player=player,
-        concepts=concept_entries(world_dir) if world_dir else (),
+        player_id=player_id,
+        concepts=concept_entries(world_dir) if world_dir and include_concepts else (),
         conversation=tuple(conversation),
         read_file=read_file,
     )

@@ -54,6 +54,7 @@ def context(
     profile,
     *,
     player: prompts.ConceptEntry | None = None,
+    player_id: str | None = None,
 ) -> GenerationContext:
     return GenerationContext(
         world_id=world_id,
@@ -63,6 +64,7 @@ def context(
         profile_name=profile_name,
         profile=profile,
         player=player,
+        player_id=player_id,
         grants=runtime_grants.roots_for(layout, world_id),
     )
 

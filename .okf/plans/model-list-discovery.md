@@ -192,7 +192,7 @@ stale_after: "2027-05-31T00:00:00Z"
 - `server/llm/client.py`：抽出“请求 `/models` 并分类错误”的共享逻辑；新增 `discover_models` 解析结果；`probe_models` 保持现有连通性语义。
 - `server/api/schemas.py`：新增 `CredentialsModelsRequest` / `CredentialsModelsResponse`；`api_key` 只作为输入，不出现在响应。
 - `server/api/settings.py`：新增路由、密钥解析（缺省/空/替换）、URL 校验、10 秒探测上限与安全字段清洗。
-- `web/src/api/client.ts`：新增请求/响应类型与 `discoverModels` 方法；沿用 `useAbortableSignal`。
+- `web/src/api/client.ts`：新增请求/响应类型与 `discoverModels` 方法；沿用 `useUnmountAbortSignal`。
 - `web/src/pages/ModelSettingsPage.tsx`：模型字段改为输入框 + 可展开的模型列表框；新增获取按钮、保存成功回调中的自动获取、内存缓存与状态提示；保存/删除时失效缓存。
 - `web/src/index.css`：新增模型行与状态提示样式；沿用现有 `.settings-*` 视觉。
 - `README.md`：模型凭据一节补充“获取模型列表”与手填兜底。

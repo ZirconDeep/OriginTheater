@@ -30,10 +30,10 @@ app     → plugins（装配：create_app(plugins=…)，缺省发现内置包�
 | 插座 | 插件写什么 | 落在哪里 |
 |---|---|---|
 | 动作 | `host.action(name, handler, button=…, tool=…, exposed=…)`；`handler` 是协程，收一个 `ctx`，返回文字或 `host.ActionResult(text, media, data)` | 按钮 → HTTP（`data` 原样透传）；工具 → 生成循环；供调用 → 另一个插件 |
-| 媒体 | `ctx.media.put(data, ext, fingerprint=…)`、`ctx.media.find(fingerprint, ext)`、`ctx.media.put_meta(dict)`、`ctx.media.get_meta()` | `data/media/<世界 id>/<交互 id>/<插件 id>-<指纹>.<扩展名>` 与旁路 `<插件 id>-meta.json` |
-| 调模型 | `ctx.model()` → `ModelClient` | 插件设置里 `model` 字段所选的提供商配置，留空则用当前启用的。「必填」指 `host.settings(required=…)`：插件这样声明就没有回退（字段自己的 `required` 标志只进列表载荷，宿主不执行它）。没有任何启用的配置时按「没有配置」处理：按钮路径点名设置项；设置留空时才会走到处理函数里才发现，工具与调用路径上留的是一个类名。沿用作者给配置设的超时，不重试，共用应用的连接池 |
+| 媒体 | `ctx.media.put(data, ext, fingerprint=…)`、`ctx.media.reuse(fingerprint, ext)`、`ctx.media.put_meta(dict)`、`ctx.media.get_meta()` | `data/media/<世界 id>/<交互 id>/<插件 id>-<指纹>.<扩展名>` 与旁路 `<插件 id>-meta.json` |
+| 调模型 | `ctx.model()` → `ModelClient` | 插件设置里 `model` 字段所选的提供商配置，留空则用当前启用的。「必填」指 `host.settings(required_settings=…)`：插件这样声明就没有回退（字段不再有单独的 `required` 标志）。没有任何启用的配置时按「没有配置」处理：按钮路径点名设置项；设置留空时才会走到处理函数里才发现，工具与调用路径上留的是一个类名。沿用作者给配置设的超时，不重试，共用应用的连接池 |
 | 只读世界 | `ctx.read(path, offset=, limit=, char_offset=, max_chars=)`、`ctx.list(path)` | 世界层的工具读取与目录列举，含作者授权的外部目录；`read` 的分页窗口与默认值同 [D35](/decisions/key-decisions.md)。两者是同步的磁盘读取：可能慢的时候（外部目录、很大的目录）由插件放进线程（`asyncio.to_thread`），引擎对自己的读与列就是这么做的 |
-| 设置 | `host.settings(fields=…, secret_keys=…, required=…, default_enabled=…, validate=…)` | `data/state/plugins.json` |
+| 设置 | `host.settings(fields=…, secret_keys=…, required_settings=…, default_enabled=…, validate=…)` | `data/state/plugins.json` |
 | 调用 | `await ctx.call(plugin, action, arguments=…)` → `ActionResult` | 宿主转交给另一个插件；只帮一层 |
 
 # 调用上下文
@@ -42,7 +42,7 @@ app     → plugins（装配：create_app(plugins=…)，缺省发现内置包�
 
 # 动作的两条路径
 
-- **按钮**是普通 HTTP 请求（`POST /api/plugins/{id}/actions/{动作}`）。宿主用「插件、动作、世界、轮次」识别进行中的请求，并持有它的取消信号：同一按钮再点回 `409 in_progress`，同时最多两个（第三个回 `409 busy`），插件未装载或未运行回 `409 plugin_disabled`。作者经 `POST /api/plugins/{id}/actions/{动作}/cancel` 请它停下：在运行回 202，原请求随之以 `409 cancelled` 结束，被它请来的插件一并停下；没有在运行的任务回 `404 not_running`。处理函数运行前检查必需设置（缺则 `409 not_configured`）。它产出的媒体先暂存在数据目录的 `tmp` 下，动作成功返回后才整份落盘，落盘本身也是全有或全无（中途写失败会删掉已写入的）；失败、被取消都不留可见的半成品，被放弃的处理器事后再写暂存会被拒绝。设置页上的按钮不属于任何一轮，请求里不带世界与轮次；它的上下文里没有一个真实的世界目录（站在数据根目录下一个从不创建的目录里），读不到任何世界或数据文件。按钮路径看的是**启动时**的开关，与工具、调用一致：关掉开关后到重启之前按钮照常可用。
+- **按钮**是普通 HTTP 请求（`POST /api/plugins/{id}/actions/{动作}`）。宿主用「插件、动作、世界、轮次」识别进行中的请求，并持有它的取消信号：同一按钮再点回 `409 in_progress`，同时最多两个（第三个回 `409 busy`），插件未装载或未运行回 `409 plugin_not_running`。作者经 `POST /api/plugins/{id}/actions/{动作}/cancel` 请它停下：在运行回 202，原请求随之以 `409 cancelled` 结束，被它请来的插件一并停下；没有在运行的任务回 `404 not_running`。处理函数运行前检查必需设置（缺则 `409 not_configured`）。它产出的媒体先暂存在数据目录的 `tmp` 下，动作成功返回后才整份落盘，落盘本身也是全有或全无（中途写失败会删掉已写入的）；失败、被取消都不留可见的半成品，被放弃的处理器事后再写暂存会被拒绝。设置页上的按钮不属于任何一轮，请求里不带世界与轮次；它的上下文里没有一个真实的世界目录（站在数据根目录下一个从不创建的目录里），读不到任何世界或数据文件。按钮路径看的是**启动时**的开关，与工具、调用一致：关掉开关后到重启之前按钮照常可用。
 - **工具**由引擎在生成循环里执行：排在读之后、写之前，一条回复里的多个调用顺序执行，取消由引擎所有（[生成层重做](/plans/generation-agent-loop.md)）。宿主只负责由引擎给的调用范围构造 `ctx`；调用与结果成对进世界的 `director.jsonl`，交给模型的是尾部。引擎取消交互时置位的是同一个取消信号。
 
 # 时限与取消

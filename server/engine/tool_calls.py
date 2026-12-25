@@ -442,6 +442,15 @@ class ToolExecutor:
             folded_ops = files.to_file_ops(applied_effects)
             if not folded_ops:
                 return folded_ops, None
+            # The engine folds the round's player-action draft into a change
+            # set that writes the narrative, so the author sees it on the
+            # pending card and approval applies and commits it with the node.
+            folded_ops = effects.with_player_action(
+                request.ctx.world_dir,
+                request.round_no,
+                folded_ops,
+                already_applied=state.applied,
+            )
             owned = ev.AppOwned(
                 expected_hashes={p: ev.text_sha256(f.content) for p, f in state.applied.items()}
             )

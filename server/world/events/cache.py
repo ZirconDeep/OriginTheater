@@ -10,15 +10,13 @@ reason to bound this (D27).
 
 from __future__ import annotations
 
-import logging
 import threading
 from pathlib import Path
 
+from server.world.errors import WorldCorrupt
 from server.world.events import reader
 from server.world.events.constructors import event_type, validate_event
 from server.world.paths import director_log_path
-
-logger = logging.getLogger(__name__)
 
 _ROUND_CACHE: dict[tuple[str, int, int], tuple[tuple[int, dict], ...]] = {}
 _ROUND_CACHE_LOCK = threading.Lock()
@@ -28,8 +26,9 @@ def round_events_cached(world_dir: Path, round_no: int) -> tuple[tuple[int, dict
     """The valid v3 events of one round with their ``read_events`` position.
 
     Re-parsed only when the file changes. The index is the event's 0-based
-    position in ``reader.read_events`` output (before filtering legacy or
-    incomplete v3 rows), which keeps the projected event order stable.
+    position in ``reader.read_events`` output (before filtering non-v3 rows),
+    which keeps the projected event order stable. Invalid v3 events raise
+    ``WorldCorrupt``.
     """
     path = director_log_path(world_dir, round_no)
     try:
@@ -46,8 +45,10 @@ def round_events_cached(world_dir: Path, round_no: int) -> tuple[tuple[int, dict
         if event_type(event) is None:
             continue
         if not validate_event(event):
-            logger.warning("Ignoring incomplete v3 event in round %s", round_no)
-            continue
+            raise WorldCorrupt(
+                f"Invalid v3 event in round {round_no} log",
+                details={"round": round_no, "event_index": index},
+            )
         events.append((index, event))
     value = tuple(events)
     with _ROUND_CACHE_LOCK:

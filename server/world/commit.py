@@ -47,7 +47,8 @@ def app_owned_state(world_dir: Path) -> AppOwned:
     """The dirty paths the open interaction is allowed to have.
 
     The round log by identity plus every applied change-set path by expected
-    hash. When no interaction is open, the app owns nothing.
+    hash. When no interaction is open, only the current round's player-action
+    draft is allowed.
     """
     return ls.app_owned_paths(world_dir)
 

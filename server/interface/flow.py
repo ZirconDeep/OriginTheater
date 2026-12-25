@@ -46,18 +46,23 @@ from server.interface.views import (
     current,
     director_thread,
     external_roots,
+    get_player_action,
     grant_external_root,
     revoke_external_root,
+    save_player_action,
     story,
     switch_mode,
     world_tree,
 )
 from server.runtime import modes as runtime_modes
+from server.runtime import players as runtime_players
 from server.runtime.dirs import DataLayout
+from server.runtime.presets import PresetInvalid
 from server.world import attribution as att
-from server.world import commit, effects, git
+from server.world import commit, effects, git, revision, rounds
 from server.world import events as ev
 from server.world.errors import WorkspaceInconsistent
+from server.world.paths import NARRATIVE_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -74,9 +79,11 @@ __all__ = [
     "external_roots",
     "generate",
     "grant_external_root",
+    "get_player_action",
     "history_view",
     "lines",
     "reject",
+    "save_player_action",
     "revoke_external_root",
     "rollback",
     "send_director_message",
@@ -88,6 +95,20 @@ __all__ = [
 ]
 
 
+async def _prepare_snapshot(runner: GenerationRunner, ctx, *, round_no: int):
+    """Freeze or render the round snapshot synchronously before returning 202."""
+    narrative_path = rounds.round_relative_path(round_no, NARRATIVE_FILE)
+    try:
+        return await asyncio.to_thread(
+            runner.assembly.prefix_snapshot_for,
+            ctx,
+            round_no=round_no,
+            narrative_path=narrative_path,
+        )
+    except PresetInvalid as exc:
+        raise InvalidRequest(str(exc)) from None
+
+
 async def generate(
     layout: DataLayout,
     runner: GenerationRunner,
@@ -96,24 +117,61 @@ async def generate(
     *,
     trigger: dict,
 ) -> dict:
-    normalized = validate_trigger(trigger)
     async with locks.get(world_id):
         opened, mode, status = await admit(layout, runner, world_id)
+        if mode != "immersive":
+            raise Conflict(
+                "story-page generation is only available in immersive mode; "
+                "in creative mode the story input is a player-action draft",
+                reason="mode_blocked",
+            )
+        normalized = validate_trigger(trigger)
         await require_idle(opened, status)
+        # Validate credentials and render the round snapshot before touching disk.
+        profile_name, profile = credentials(layout)
         source = await asyncio.to_thread(
             sources.interaction_source,
             layout,
             world_id,
             opened.path,
             world_name=opened.identity.name,
-            entry="advance",
+            include_player=False,
+            include_chat_recent=False,
         )
         round_no = source.round_no
-        profile_name, profile = credentials(layout)
-        ctx = context(layout, world_id, opened, profile_name, profile, player=source.player)
+        ctx = context(
+            layout,
+            world_id,
+            opened,
+            profile_name,
+            profile,
+            player=source.player,
+            player_id=source.player_id,
+        )
+        snapshot = await _prepare_snapshot(runner, ctx, round_no=round_no)
+        if normalized.get("text"):
+            # Immersive auto-generation: the story input is first written as
+            # the round's uncommitted player-action draft. An empty continue
+            # leaves any existing draft as it is.
+            await asyncio.to_thread(
+                rounds.write_player_action, opened.path, round_no, normalized["text"]
+            )
+            await asyncio.to_thread(revision.bump, opened.path)
+            player_action = normalized["text"]
+        else:
+            player_action = await asyncio.to_thread(
+                rounds.read_player_action, opened.path, round_no
+            )
         runner.runs.spawn(
             world_id,
-            runner.start_story_turn(ctx, round_no=round_no, mode=mode, trigger=normalized),
+            runner.start_story_turn(
+                ctx,
+                round_no=round_no,
+                mode=mode,
+                trigger=normalized,
+                player_action=player_action,
+                snapshot=snapshot,
+            ),
         )
     logger.info(
         "Started generation for world %s (round %02d, mode=%s)",
@@ -144,24 +202,36 @@ async def send_director_message(
                 reason="mode_blocked",
             )
         await require_idle(opened, status)
+        profile_name, profile = credentials(layout)
         source = await asyncio.to_thread(
             sources.interaction_source,
             layout,
             world_id,
             opened.path,
             world_name=opened.identity.name,
-            entry="chat",
+            include_player=False,
+            include_chat_recent=False,
         )
         round_no = source.round_no
-        profile_name, profile = credentials(layout)
-        ctx = context(layout, world_id, opened, profile_name, profile, player=source.player)
+        ctx = context(
+            layout,
+            world_id,
+            opened,
+            profile_name,
+            profile,
+            player=source.player,
+            player_id=source.player_id,
+        )
+        snapshot = await _prepare_snapshot(runner, ctx, round_no=round_no)
+        player_action = await asyncio.to_thread(rounds.read_player_action, opened.path, round_no)
         runner.runs.spawn(
             world_id,
             runner.start_director_turn(
                 ctx,
                 round_no=round_no,
-                conversation=source.conversation,
                 user_text=cleaned,
+                player_action=player_action,
+                snapshot=snapshot,
             ),
         )
     logger.info("Started director chat for world %s (round %02d)", world_id, round_no)
@@ -212,6 +282,12 @@ async def edit_input(
                 "the director conversation is only available in creative mode",
                 reason="mode_blocked",
             )
+        if not is_director and mode != "immersive":
+            raise Conflict(
+                "story-page input is a player-action draft only in creative mode; "
+                "it does not trigger generation",
+                reason="mode_blocked",
+            )
         profile_name, profile = credentials(layout)
 
         await activate_line(layout, world_id, opened, opened.line, parent)
@@ -225,26 +301,53 @@ async def edit_input(
                 world_id,
                 opened.path,
                 world_name=opened.identity.name,
-                entry="chat" if is_director else "advance",
+                include_player=False,
+                include_chat_recent=False,
             )
             round_no = frozen.round_no
-            ctx = context(layout, world_id, opened, profile_name, profile, player=frozen.player)
+            ctx = context(
+                layout,
+                world_id,
+                opened,
+                profile_name,
+                profile,
+                player=frozen.player,
+                player_id=frozen.player_id,
+            )
+            snapshot = await _prepare_snapshot(runner, ctx, round_no=round_no)
+            rounds_total = await asyncio.to_thread(round_count, opened.path)
             if is_director:
+                player_action = await asyncio.to_thread(
+                    rounds.read_player_action, opened.path, round_no
+                )
                 operation = runner.start_director_turn(
                     ctx,
                     round_no=round_no,
-                    conversation=frozen.conversation,
                     user_text=cleaned,
+                    player_action=player_action,
+                    snapshot=snapshot,
                 )
             else:
-                kind = ev.KIND_PLAYER_ACTION if cleaned else ev.KIND_CONTINUE
+                if cleaned:
+                    await asyncio.to_thread(
+                        rounds.write_player_action, opened.path, round_no, cleaned
+                    )
+                    player_action = cleaned
+                else:
+                    player_action = await asyncio.to_thread(
+                        rounds.read_player_action, opened.path, round_no
+                    )
                 operation = runner.start_story_turn(
                     ctx,
                     round_no=round_no,
                     mode=mode,
-                    trigger={"type": kind, "text": cleaned or None},
+                    trigger={
+                        "type": ev.KIND_PLAYER_ACTION if cleaned else ev.KIND_CONTINUE,
+                        "text": cleaned or None,
+                    },
+                    player_action=player_action,
+                    snapshot=snapshot,
                 )
-            rounds_total = await asyncio.to_thread(round_count, opened.path)
         except BaseException:
             # None of these validations can be completed before the checkout;
             # put the original tip back so a rejected edit is not destructive.
@@ -301,7 +404,16 @@ async def approve(
         player = await asyncio.to_thread(
             sources.player_character_entry, layout, opened.path, world_id
         )
-        ctx = context(layout, world_id, opened, profile_name, profile, player=player)
+        player_id = await asyncio.to_thread(runtime_players.get_player, layout, world_id)
+        ctx = context(
+            layout,
+            world_id,
+            opened,
+            profile_name,
+            profile,
+            player=player,
+            player_id=player_id,
+        )
         interaction_id = str(pending.change_set.get("interaction_id"))
         runner.runs.spawn(world_id, runner.resume(ctx, interaction_id=interaction_id))
     logger.info("Approved change set %s of round %d", change_set_id[:8], pending.round_no)

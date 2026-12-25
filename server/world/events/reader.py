@@ -31,11 +31,15 @@ class AppOwned:
     ``log`` is the round log, which grows with every reply and therefore cannot
     be verified by hash. ``expected_hashes`` maps each applied path to the
     sha256 of the bytes the last applied change set left on disk (``None`` =
-    absent).
+    absent). ``draft`` is the current target round's player-action file: an
+    app-owned, editable draft exempt from cleanliness gates until a narrative
+    change set folds it into its applied operations. It is never swept by a
+    commit that does not claim it.
     """
 
     log: str | None = None
     expected_hashes: dict[str, str | None] = field(default_factory=dict)
+    draft: str | None = None
 
 
 def text_sha256(content: str | None) -> str | None:

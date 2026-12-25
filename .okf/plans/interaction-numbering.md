@@ -29,7 +29,7 @@ stale_after: "2027-06-15T00:00:00Z"
 ## 导演界面：两处显示
 
 - `DirectorEventPayload` 增加可选 `interaction_no`（目前仅 `user` 事件产生它的值，其它事件为 `None`）；`api/director._event` 原样透传，不重新编号。OpenAPI → TypeScript 类型重新生成。
-- `web/src/lib/toolTrail.ts` 增加 `interactionOrdinal(entries)`：在交互块中取 `event === 'user'` 的已存 `interaction_no`；没有则为 `None`。
+- `web/src/lib/toolTrail.ts` 增加 `interactionNo(entries)`：在交互块中取 `event === 'user'` 的已存 `interaction_no`；没有则为 `None`。
 - `web/src/lib/directorThread.ts` 删除按 `Set(interaction_id).size` 统计的 `latestInteractions`，改为 `latestInteractionNo`：最新轮最后一条带已存 `interaction_no` 的交互的号码；标题为 `#<round> · 第<N>次交互`（没有存储值时只显示 `#<round>`）。
 - `DirectorPanel.tsx` 的 `RoundBlock` 在每个 `.director-interaction` 顶部显示 `第 <N> 次交互`，标题显示最新交互的轮内序号；两处都只读记录值，不按顺序数数。
 - `approval.render` / `ChangeSetPayload` 带上待批准交互的 `interaction_no`（从 `pending.user` 的已存字段取），pending-only 块也有标签；模型的最新轮与最新交互选择同时考虑 pending。
@@ -53,7 +53,7 @@ round-02 #4
 # 测试与验收
 
 - **记录**：同轮连续创建两个交互得到 `interaction_no` 1、2；不同轮各自从 1 开始；同一交互续行不重新分配；回退后按当前轮已有最大号 +1；`user` 缺字段/非正整数时 `validate_event` 为 false；旧世界数据不要求可读。
-- **API/UI**：导演消息载荷的 `user` 带已存号码、其它事件为 `None`；组内多交互时标题显示最新交互的 `第N次交互`（不是计数），每个交互块显示自己的 `第N次交互`；无存储值时不显示 `第0次`；空用户文本不出现 `0` 或 `None` 文案。前端单测覆盖 `interactionOrdinal` 与 `buildDirectorThreadModel`。
+- **API/UI**：导演消息载荷的 `user` 带已存号码、其它事件为 `None`；组内多交互时标题显示最新交互的 `第N次交互`（不是计数），每个交互块显示自己的 `第N次交互`；无存储值时不显示 `第0次`；空用户文本不出现 `0` 或 `None` 文案。前端单测覆盖 `interactionNo` 与 `buildDirectorThreadModel`。
 - **提交主题**：推进、纯回复、只改世界、拒绝、失败、取消都生成统一的 `round-XX #N · 摘要`；无文本只到 `#N`；长文本/换行/空白截断；`Interaction-Id` trailer 仍在末尾且归属不变；旧的动作主题测试替换。
 - 后端全量 `pytest`、`ruff`、前端 `oxlint`、`vite build`、`node --test`；未闭合/待批准回归照常覆盖。
 

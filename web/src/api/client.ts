@@ -36,6 +36,9 @@ export type PromptPresetUpdate = components['schemas']['PromptPreset-Input']
 export type PromptPresetNode = components['schemas']['PresetNode-Input']
 export type PromptPreviewRequest = components['schemas']['PromptPreviewRequest']
 export type PromptPreviewResult = components['schemas']['PromptPreviewResponse']
+/** The current round's uncommitted player-action draft (GET/PUT player-action). */
+export type PlayerActionPayload = components['schemas']['PlayerActionResponse']
+export type PlayerActionUpdate = components['schemas']['PlayerActionRequest']
 
 export type PluginButton = components['schemas']['PluginButton']
 
@@ -222,12 +225,13 @@ export const queryKeys = {
   credentials: ['credentials'] as const,
   plugins: ['plugins'] as const,
   prompts: ['prompts'] as const,
-  promptPreview: (worldId: string | null, entry: string, focus: string) =>
-    ['prompt-preview', worldId ?? 'none', entry, focus] as const,
+  promptPreview: (worldId: string | null, focus: string) =>
+    ['prompt-preview', worldId ?? 'none', focus] as const,
   world: (worldId: string) => ['world', worldId] as const,
   story: (worldId: string) => ['world', worldId, 'story'] as const,
   run: (worldId: string) => ['world', worldId, 'run'] as const,
   directorEvents: (worldId: string) => ['world', worldId, 'events'] as const,
+  playerAction: (worldId: string) => ['world', worldId, 'player-action'] as const,
   tree: (worldId: string) => ['world', worldId, 'tree'] as const,
   externalRoots: (worldId: string) => ['world', worldId, 'roots'] as const,
   history: (worldId: string) => ['world', worldId, 'history'] as const,
@@ -300,6 +304,14 @@ export const api = {
     request<components['schemas']['PlayerResponse']>(`${worldPath(worldId)}/player`, {
       method: 'POST',
       body: JSON.stringify({ player_entity: playerEntity }),
+      signal,
+    }),
+  getPlayerAction: (worldId: string, signal?: AbortSignal) =>
+    request<PlayerActionPayload>(`${worldPath(worldId)}/player-action`, { signal }),
+  savePlayerAction: (worldId: string, text: string, signal?: AbortSignal) =>
+    request<PlayerActionPayload>(`${worldPath(worldId)}/player-action`, {
+      method: 'PUT',
+      body: JSON.stringify({ text } satisfies PlayerActionUpdate),
       signal,
     }),
   externalRoots: (worldId: string, signal?: AbortSignal) =>

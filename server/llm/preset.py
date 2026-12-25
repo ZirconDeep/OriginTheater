@@ -2,6 +2,12 @@
 
 This module is storage-agnostic. ``runtime.presets`` owns the JSON file
 lifecycle; the llm layer owns what a preset means and how it is rendered.
+
+Schema v2 splits the prompt into three stable regions: ``system`` (static
+rules), ``context`` (world snapshot data, formerly ``user``) and a single
+engine-owned ``history`` node.  Entry filtering (``entries``) is gone: there is
+one director generation entry, and the current mode is a dynamic value in the
+current input tail.
 """
 
 from __future__ import annotations
@@ -16,11 +22,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from server.llm import prompts
 
-PRESET_SCHEMA_VERSION = 1
+PRESET_SCHEMA_VERSION = 2
 DEFAULT_TOTAL_BUDGET = 16000
+DEFAULT_HISTORY_BUDGET = 16000
+DEFAULT_HISTORY_NAME = "本轮历史"
 VARIABLE_RE = re.compile(r"\{\{\s*([a-zA-Z][\w.]*)\s*(:[^{}]*)?\s*\}\}")
-
-Entry = Literal["advance", "chat", "both"]
 
 
 def _new_id() -> str:
@@ -40,7 +46,6 @@ class PresetNode(BaseModel):
     id: str = Field(default_factory=_new_id, min_length=1)
     name: str = Field(min_length=1)
     enabled: bool = True
-    entries: Entry = "both"
     text: str | None = None
     children: list[PresetNode] | None = None
     budget: int | None = Field(default=None, gt=0)
@@ -69,21 +74,42 @@ class PresetNode(BaseModel):
             yield from child.iter_ids()
 
 
+class HistoryNode(BaseModel):
+    """The single engine-owned history block of the preset.
+
+    It has no template and no children: the engine projects completed
+    interactions of the current round from the event log. ``budget`` is a
+    character budget over the compact JSON serialisation of each message
+    (``None`` = unlimited); the ephemeral eviction note is not counted.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=_new_id, min_length=1)
+    name: str = Field(default=DEFAULT_HISTORY_NAME, min_length=1)
+    enabled: bool = True
+    budget: int | None = Field(default=DEFAULT_HISTORY_BUDGET, gt=0)
+
+    def iter_ids(self):
+        yield self.id
+
+
 class PromptPreset(BaseModel):
     """The whole preset document."""
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal[1] = PRESET_SCHEMA_VERSION
+    schema_version: Literal[2] = PRESET_SCHEMA_VERSION
     preset_id: str = Field(default_factory=_new_id, min_length=1)
     total_budget: int | None = Field(default=DEFAULT_TOTAL_BUDGET, gt=0)
     system: list[PresetNode] = Field(default_factory=list)
-    user: list[PresetNode] = Field(default_factory=list)
+    context: list[PresetNode] = Field(default_factory=list)
+    history: HistoryNode = Field(default_factory=HistoryNode)
 
     @model_validator(mode="after")
     def _validate_ids(self) -> PromptPreset:
         seen: set[str] = set()
-        for node in (*self.system, *self.user):
+        for node in (*self.system, *self.context, self.history):
             for node_id in node.iter_ids():
                 if node_id in seen:
                     raise ValueError(f"duplicate node id {node_id!r}")
@@ -92,65 +118,49 @@ class PromptPreset(BaseModel):
 
 
 def _build_default_preset() -> PromptPreset:
-    def node(name: str, entries: Entry, text: str) -> PresetNode:
-        return PresetNode(name=name, entries=entries, text=text)
+    def node(name: str, text: str) -> PresetNode:
+        return PresetNode(name=name, text=text)
 
     system = [
         node(
             "导演人格",
-            "both",
             "你是这个世界的叙事导演，负责推进剧情并维护世界状态。\n\n"
             "你可以分多轮完成一次工作：先查看世界，再修改，再核对。",
         ),
         node(
-            "写作要求",
-            "advance",
-            "写作要求：\n"
-            "- 正文是给玩家阅读的叙事文本，使用与用户输入一致的语言；不解释、不点评；\n"
-            "  缺信息时自行决定并写进正文，不要停下来向作者提问。\n"
-            "- 世界状态只沉淀重要、长期有效的事实（角色、设定、事件）；"
-            "普通对白与临时细节只留在正文。\n"
-            "- 正文固定写入 {{round.narrative_path}}；index.md 只在概念增删时同步更新；"
-            "不得改动 world.json。\n"
-            "- 已有概念优先用 edit 局部修改；新概念或整体重写用 write；删除概念用 delete；\n"
-            "  合并概念时先写目标概念、再删除来源概念；不要改动未列出的文件。",
-        ),
-        node(
-            "对话规则",
-            "chat",
-            "对话规则：\n"
-            "- 讨论、回答与建议是默认回复方式：直接输出文字，不改变世界。\n"
-            "- 想向作者确认细节时直接写在文字里；本轮会结束，作者回复后开始新的一轮。\n"
-            "- 只有当作者明确要求推进剧情或维护世界状态时，才调用写入工具。\n"
-            "- 推进剧情：变更集必须包含对 {{round.narrative_path}} 的一次 write。\n"
-            "- 维护世界状态（补全/修复/整理/合并/删除概念）：变更集只改世界状态、不含正文；\n"
-            "  删除概念用 delete；合并概念时先写目标概念、再删除来源概念；"
-            "概念增删时同步更新 index.md。\n"
+            "导演规则",
+            "导演规则：\n"
+            "- 讨论、回答与建议是默认回复方式：直接输出文字，不改变世界；"
+            "当前模式规则要求推进剧情时除外。\n"
+            "- 创作模式讨论中想向作者确认细节时直接写在文字里，作者回复后继续；"
+            "进入推进剧情撰写正文时，正文是给玩家阅读的叙事文本，使用与用户输入一致的语言，"
+            "不解释、不点评，缺信息时自行决定并写进正文。\n"
+            "- 维护世界状态（补全/修复/整理/合并/删除概念）时，变更集只改世界状态、不含正文；"
+            "删除概念用 delete；合并概念时先写目标概念、再删除来源概念；"
+            "概念增删或目录调整时同步更新对应层级的 index.md。\n"
             "- 世界状态只沉淀重要、长期有效的事实（角色、设定、事件）；"
             "普通对白与临时细节只留在正文。\n"
             "- 正文固定写入 {{round.narrative_path}}；不得改动 world.json。\n"
             "- 已有概念优先用 edit 局部修改；新概念或整体重写用 write；"
-            "不要改动未列出的文件。",
+            "不要改动未列出的文件。\n"
+            "- 世界快照是轮初资料，当前世界文件以实时 read 与工具结果为准。",
         ),
-        node("概念规则", "both", prompts.CONCEPT_RULES),
-    ]
-    user = [
-        node("玩家角色", "both", "{{player}}"),
-        node("最近正文", "both", "最近正文：\n{{plot.recent}}"),
-        node("已沉淀概念", "both", "已沉淀概念：\n{{concepts}}"),
         node(
-            "创作模式说明",
-            "chat",
-            "当前是创作模式：方案在作者批准后才会生效。\n"
-            "当前没有待审批变更集。作者明确要求推进时，提交一组含 "
-            "{{round.narrative_path}} 的变更集：一组就是一个变更集，"
-            "批准后你还可以继续修改；提交前可以先写说明文字。\n"
-            "作者要求维护世界状态时（补全/修复/整理/合并/删除概念），"
-            "提交只改世界状态的写入（不含正文），同样可以先写说明文字。",
+            "模式规则",
+            "模式规则：\n"
+            "- 创作模式：只有作者明确要求推进剧情或维护世界状态时才调用写入工具。"
+            "方案在作者批准后才会生效；当前没有待审批变更集时，提交一组变更集等待批准，"
+            "提交前可以先写说明文字；批准后可以继续修改。"
+            "推进剧情的变更集必须包含对 {{round.narrative_path}} 的一次 write。\n"
+            "- 沉浸模式：剧情页输入自动触发本次导演交互，本次输入即要求推进剧情："
+            "变更集必须包含对 {{round.narrative_path}} 的一次 write；"
+            "写入会自动应用，无需等待作者批准。\n"
+            "- 当前模式与玩家行动只是本次输入提供的事实，按对应模式规则行事。",
         ),
-        node("最近对话", "chat", "最近对话：\n{{chat.recent}}"),
+        node("概念规则", prompts.CONCEPT_RULES),
     ]
-    return PromptPreset(system=system, user=user)
+    context = [node("最近正文", "最近正文：\n{{plot.recent}}")]
+    return PromptPreset(system=system, context=context, history=HistoryNode())
 
 
 _DEFAULT_PRESET = _build_default_preset()
@@ -171,9 +181,12 @@ def _normalized_payload(preset: PromptPreset) -> dict:
             node.pop("id", None)
             strip_ids(node.get("children") or [])
 
-    strip_ids(payload["system"])
-    strip_ids(payload["user"])
+    strip_ids(payload.get("system", []))
+    strip_ids(payload.get("context", []))
     payload["total_budget"] = preset.total_budget
+    history = payload.setdefault("history", {})
+    history.pop("id", None)
+    history["budget"] = preset.history.budget
     return payload
 
 
@@ -181,3 +194,21 @@ def preset_hash(preset: PromptPreset) -> str:
     """A stable fingerprint of the preset content, independent of node ids."""
     payload = json.dumps(_normalized_payload(preset), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def preset_uses_variable(preset: PromptPreset, name: str) -> bool:
+    """Whether any enabled node in ``system`` or ``context`` references ``name``."""
+
+    def walk(nodes: list[PresetNode]) -> bool:
+        for node in nodes:
+            if not node.enabled:
+                continue
+            if node.text is not None:
+                for match in VARIABLE_RE.finditer(node.text):
+                    if match.group(1) + (match.group(2) or "") == name:
+                        return True
+            elif walk(node.children or []):
+                return True
+        return False
+
+    return walk(preset.system) or walk(preset.context)

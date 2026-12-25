@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from server.runtime.fs import write_text_atomic
@@ -35,6 +35,7 @@ from server.world.files.paths import relative_path_parts
 from server.world.paths import (
     DIRECTOR_LOG_FILE,
     NARRATIVE_FILE,
+    PLAYER_ACTION_FILE,
     director_log_path,
     existing_path_case,
     path_key,
@@ -80,6 +81,8 @@ def stale_applied(world_dir: Path, applied: Sequence[ev.FileOp]) -> list[str]:
 
 def owns_path(world_dir: Path, path: str, owned: ev.AppOwned) -> bool:
     if owned.log is not None and same_file_path(world_dir, path, owned.log):
+        return True
+    if owned.draft is not None and same_file_path(world_dir, path, owned.draft):
         return True
     return any(same_file_path(world_dir, path, applied) for applied in owned.expected_hashes)
 
@@ -408,7 +411,7 @@ def apply_change_set(
     )
     expected_hashes = dict(owned.expected_hashes)
     expected_hashes.update(ev.applied_hashes(applied))
-    return ev.AppOwned(log=owned.log, expected_hashes=expected_hashes)
+    return ev.AppOwned(log=owned.log, expected_hashes=expected_hashes, draft=owned.draft)
 
 
 def apply_and_approve(
@@ -461,7 +464,34 @@ def apply_and_approve(
     )
     expected_hashes = dict(owned.expected_hashes)
     expected_hashes.update(ev.applied_hashes(applied))
-    return ev.AppOwned(log=owned.log, expected_hashes=expected_hashes)
+    return ev.AppOwned(log=owned.log, expected_hashes=expected_hashes, draft=owned.draft)
+
+
+def with_player_action(
+    world_dir: Path,
+    round_no: int,
+    applied: Sequence[ev.FileOp],
+    *,
+    already_applied: Collection[str] = (),
+) -> tuple[ev.FileOp, ...]:
+    """Fold the round's player-action draft into a change set writing its narrative.
+
+    The draft stays an uncommitted, app-owned file until a change set writes
+    this round's ``narrative.md``; then it is part of the same change set (and
+    so of its approval/commit). A world-update-only change set never takes it.
+    A draft already applied earlier in the same interaction is not folded again.
+    """
+    narrative = rounds.round_relative_path(round_no, NARRATIVE_FILE)
+    if not any(file.path == narrative and file.op != "delete" for file in applied):
+        return tuple(applied)
+    action_path = rounds.round_relative_path(round_no, PLAYER_ACTION_FILE)
+    if action_path in already_applied or any(file.path == action_path for file in applied):
+        return tuple(applied)
+    text = files.read_world_text(world_dir, action_path)
+    if text is None or not text.strip():
+        return tuple(applied)
+    op = "create" if action_path in git.worktree_changes(world_dir).untracked else "update"
+    return (*applied, ev.FileOp(path=action_path, op=op, content=text))
 
 
 def finalize_interaction(

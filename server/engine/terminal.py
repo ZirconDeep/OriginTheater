@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 def acceptance(
-    *, entry: str, narrative_path: str, applied: Mapping[str, ev.FileOp]
+    *, channel: str, narrative_path: str, applied: Mapping[str, ev.FileOp]
 ) -> tuple[str | None, str | None]:
     """The interaction's acceptance rule and the cause when it is violated.
 
@@ -30,7 +30,11 @@ def acceptance(
     the rule handed to the commit. Returns ``(require, cause)``; ``cause``
     is None when the interaction is acceptable.
     """
-    advancing = entry == "advance" or writes_narrative(applied.values(), narrative_path)
+    # A story-triggered interaction advances the round and must end with the
+    # round's narrative; any interaction whose change set wrote the narrative
+    # is held to the same rule. This is an engine acceptance rule, not an
+    # entry-specific prompt: both channels share one prompt assembly.
+    advancing = channel == ev.CHANNEL_STORY or writes_narrative(applied.values(), narrative_path)
     if not advancing:
         return None, None
     narrative = applied.get(narrative_path)
@@ -55,7 +59,7 @@ class Terminal:
     ) -> None:
         """End the interaction with the closing reply ``reply_text``."""
         require, failure = acceptance(
-            entry=request.entry,
+            channel=request.channel,
             narrative_path=request.narrative_path,
             applied=state.applied,
         )

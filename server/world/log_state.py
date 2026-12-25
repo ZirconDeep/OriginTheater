@@ -33,7 +33,7 @@ from server.world.events import (
     terminal_event,
     undecided_change_set,
 )
-from server.world.paths import DIRECTOR_LOG_FILE, director_log_path
+from server.world.paths import DIRECTOR_LOG_FILE, PLAYER_ACTION_FILE, director_log_path
 
 logger = logging.getLogger(__name__)
 
@@ -293,13 +293,17 @@ def app_owned_paths(world_dir: Path) -> AppOwned:
     """The app's own dirty paths for the open interaction (AL-D12).
 
     The log is exempt by identity; every applied change set contributes its net
-    content hash, later sets overriding earlier ones. A closed interaction has
-    no allowance: its content is committed.
+    content hash, later sets overriding earlier ones. The current target
+    round's player-action file is an app-owned editable draft and is exempt by
+    path (not by hash) while it stays uncommitted.
     """
     opened = open_interaction(world_dir)
+    round_no = opened.round_no if opened is not None else rounds.target_round_number(world_dir)
+    draft = rounds.round_relative_path(round_no, PLAYER_ACTION_FILE)
     if opened is None:
-        return AppOwned()
+        return AppOwned(draft=draft)
     return AppOwned(
         log=rounds.round_relative_path(opened.round_no, DIRECTOR_LOG_FILE),
         expected_hashes=applied_hashes(applied_net_effect(opened.events)),
+        draft=draft,
     )

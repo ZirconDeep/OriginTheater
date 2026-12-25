@@ -43,7 +43,7 @@ def test_player_entry_reads_the_designated_entity(client, layout):
     assert entry.path == "characters/player.md"
     assert entry.type == "Character"
     assert entry.entity == "characters/player.md"
-    assert "人设" in entry.combined_markdown
+    assert "人设" in entry.body
 
 
 def test_player_entry_joins_the_members_of_a_multi_file_entity(client, layout):
@@ -69,10 +69,6 @@ def test_player_entry_joins_the_members_of_a_multi_file_entity(client, layout):
     assert entry.path == "君主"
     assert entry.type == "Character"
     assert entry.title == "主君"
-    assert "### characters/sovereign.md（Character）— 主君" in entry.combined_markdown
-    assert "### lore/blade.md（Lore）— 佩剑" in entry.combined_markdown
-    assert "人设正文" in entry.combined_markdown
-    assert "剑的来历" in entry.combined_markdown
     assert entry.body == "人设正文\n\n剑的来历"
 
 

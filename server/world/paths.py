@@ -11,6 +11,7 @@ WORLD_FILE = "world.json"
 INDEX_FILE = "index.md"
 PLOT_DIR = "plot"
 NARRATIVE_FILE = "narrative.md"
+PLAYER_ACTION_FILE = "player-action.md"
 DIRECTOR_LOG_FILE = "director.jsonl"
 LORE_DIR = "lore"
 ROUND_DIR_PREFIX = "round-"
@@ -72,6 +73,10 @@ def round_dir(world_dir: Path, round_no: int) -> Path:
 
 def narrative_path(world_dir: Path, round_no: int) -> Path:
     return round_dir(world_dir, round_no) / NARRATIVE_FILE
+
+
+def player_action_path(world_dir: Path, round_no: int) -> Path:
+    return round_dir(world_dir, round_no) / PLAYER_ACTION_FILE
 
 
 def director_log_path(world_dir: Path, round_no: int) -> Path:

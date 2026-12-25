@@ -29,11 +29,6 @@ def _neutralise_frames(text: str) -> str:
     return _FRAME_TAG_RE.sub(r"<\\\1change_set", text)
 
 
-_TRIGGER_LABELS = {
-    "player_action": "玩家行动",
-    "continue": "继续推进",
-}
-
 # The native protocol carries every tool as a separate schema, so this rules
 # block only explains behaviour, never syntax.
 TOOL_RULES = """工具规则：
@@ -69,10 +64,6 @@ CONCEPT_RULES = """- 概念文件用 Markdown + YAML frontmatter，必需 type�
   如 entity: hero；单文件实体不需要 entity。"""
 
 
-class PromptBudgetExceeded(ValueError):
-    """The prompt budget cannot carry the required context (e.g. the player)."""
-
-
 @dataclass(frozen=True)
 class ConceptEntry:
     path: str
@@ -80,7 +71,6 @@ class ConceptEntry:
     title: str
     description: str
     body: str = ""
-    combined_markdown: str | None = None
     entity: str | None = None
 
 
@@ -113,30 +103,12 @@ def truncate(text: str, budget: int) -> str:
     return text[: budget - len(TRUNCATED_MARK)].rstrip() + TRUNCATED_MARK
 
 
-def trigger_line(trigger: dict) -> str:
-    trigger_type = str(trigger.get("type") or "continue")
-    label = _TRIGGER_LABELS.get(trigger_type, trigger_type)
-    text = trigger.get("text")
-    if isinstance(text, str) and text.strip():
-        return f"{label}：{text.strip()}"
-    return f"{label}。"
-
-
 def concept_text(concept: ConceptEntry) -> str:
     return (
         f"### {concept.path}（{concept.type}）— {concept.title}\n"
         f"{concept.description}\n"
         f"{concept.body.strip()}"
     )
-
-
-def player_section(player: ConceptEntry) -> str:
-    # The player character is injected as its full file text: custom
-    # frontmatter fields are part of the character definition.
-    content = (
-        player.combined_markdown if player.combined_markdown is not None else concept_text(player)
-    )
-    return "玩家角色（由玩家扮演）：\n" + content
 
 
 def conversation_section(exchanges: Sequence[tuple[str, str]], budget: int) -> str:

@@ -73,6 +73,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/{world_id}/player-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Player Action Endpoint
+         * @description The current target round's uncommitted player-action draft.
+         */
+        get: operations["get_player_action_endpoint_api_worlds__world_id__player_action_get"];
+        /**
+         * Save Player Action Endpoint
+         * @description Save or clear the draft; never starts generation or commits.
+         */
+        put: operations["save_player_action_endpoint_api_worlds__world_id__player_action_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/worlds/{world_id}/story": {
         parameters: {
             query?: never;
@@ -973,6 +997,34 @@ export interface components {
             tip: string;
         };
         /**
+         * HistoryNode
+         * @description The single engine-owned history block of the preset.
+         *
+         *     It has no template and no children: the engine projects completed
+         *     interactions of the current round from the event log. ``budget`` is a
+         *     character budget over the compact JSON serialisation of each message
+         *     (``None`` = unlimited); the ephemeral eviction note is not counted.
+         */
+        HistoryNode: {
+            /** Id */
+            id?: string;
+            /**
+             * Name
+             * @default 本轮历史
+             */
+            name: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Budget
+             * @default 16000
+             */
+            budget: number | null;
+        };
+        /**
          * HistoryNodePayload
          * @description One node of the whole-library history graph.
          */
@@ -1083,6 +1135,19 @@ export interface components {
         ModeResponse: {
             /** Mode */
             mode: string;
+        };
+        /**
+         * PlayerActionRequest
+         * @description The player-action draft text; empty/whitespace clears the draft.
+         */
+        PlayerActionRequest: {
+            /** Text */
+            text: string;
+        };
+        /** PlayerActionResponse */
+        PlayerActionResponse: {
+            /** Text */
+            text: string;
         };
         /** PlayerRequest */
         PlayerRequest: {
@@ -1283,12 +1348,6 @@ export interface components {
              * @default true
              */
             enabled: boolean;
-            /**
-             * Entries
-             * @default both
-             * @enum {string}
-             */
-            entries: "advance" | "chat" | "both";
             /** Text */
             text?: string | null;
             /** Children */
@@ -1314,12 +1373,6 @@ export interface components {
              * @default true
              */
             enabled: boolean;
-            /**
-             * Entries
-             * @default both
-             * @enum {string}
-             */
-            entries: "advance" | "chat" | "both";
             /** Text */
             text?: string | null;
             /** Children */
@@ -1388,10 +1441,10 @@ export interface components {
         "PromptPreset-Input": {
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            schema_version: 1;
+            schema_version: 2;
             /** Preset Id */
             preset_id?: string;
             /**
@@ -1401,8 +1454,9 @@ export interface components {
             total_budget: number | null;
             /** System */
             system?: components["schemas"]["PresetNode-Input"][];
-            /** User */
-            user?: components["schemas"]["PresetNode-Input"][];
+            /** Context */
+            context?: components["schemas"]["PresetNode-Input"][];
+            history?: components["schemas"]["HistoryNode"];
         };
         /**
          * PromptPreset
@@ -1411,10 +1465,10 @@ export interface components {
         "PromptPreset-Output": {
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            schema_version: 1;
+            schema_version: 2;
             /** Preset Id */
             preset_id?: string;
             /**
@@ -1424,8 +1478,9 @@ export interface components {
             total_budget: number | null;
             /** System */
             system?: components["schemas"]["PresetNode-Output"][];
-            /** User */
-            user?: components["schemas"]["PresetNode-Output"][];
+            /** Context */
+            context?: components["schemas"]["PresetNode-Output"][];
+            history?: components["schemas"]["HistoryNode"];
         };
         /** PromptPresetResponse */
         PromptPresetResponse: {
@@ -1439,11 +1494,6 @@ export interface components {
         PromptPreviewRequest: {
             /** World Id */
             world_id?: string | null;
-            /**
-             * Entry
-             * @default advance
-             */
-            entry: string;
             /** Include Node */
             include_node?: string | null;
             /** Include Group */
@@ -1471,6 +1521,36 @@ export interface components {
             preset_id: string;
             /** Preset Hash */
             preset_hash: string;
+            /**
+             * History Included
+             * @default 0
+             */
+            history_included: number;
+            /**
+             * History Evicted
+             * @default 0
+             */
+            history_evicted: number;
+            /**
+             * History Completed
+             * @default 0
+             */
+            history_completed: number;
+            /**
+             * History Chars
+             * @default 0
+             */
+            history_chars: number;
+            /**
+             * History Enabled
+             * @default true
+             */
+            history_enabled: boolean;
+            /**
+             * History Available
+             * @default true
+             */
+            history_available: boolean;
         };
         /** RejectResponse */
         RejectResponse: {
@@ -1850,6 +1930,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+        };
+    };
+    get_player_action_endpoint_api_worlds__world_id__player_action_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_player_action_endpoint_api_worlds__world_id__player_action_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

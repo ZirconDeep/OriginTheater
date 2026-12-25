@@ -10,8 +10,10 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 
-from server.api.runs import locks_of
+from server.api.runs import locks_of, runner_of
 from server.api.schemas import (
+    PlayerActionRequest,
+    PlayerActionResponse,
     PluginMedia,
     RoundInputItem,
     RoundNarrativeItem,
@@ -31,6 +33,36 @@ from server.world.paths import NARRATIVE_FILE
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+@router.get(
+    "/worlds/{world_id}/player-action",
+    response_model=PlayerActionResponse,
+    responses=error_responses(404, 409, 422),
+)
+async def get_player_action_endpoint(request: Request, world_id: str) -> PlayerActionResponse:
+    """The current target round's uncommitted player-action draft."""
+    result = await flow.get_player_action(layout_of(request), locks_of(request), world_id)
+    return PlayerActionResponse(**result)
+
+
+@router.put(
+    "/worlds/{world_id}/player-action",
+    response_model=PlayerActionResponse,
+    responses=error_responses(404, 409, 422),
+)
+async def save_player_action_endpoint(
+    request: Request, world_id: str, payload: PlayerActionRequest
+) -> PlayerActionResponse:
+    """Save or clear the draft; never starts generation or commits."""
+    result = await flow.save_player_action(
+        layout_of(request),
+        runner_of(request),
+        locks_of(request),
+        world_id,
+        text=payload.text,
+    )
+    return PlayerActionResponse(**result)
 
 
 @cache

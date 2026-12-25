@@ -20,10 +20,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
-from server.engine import sources
-from server.engine.assembly import Assembly, PresetLoader, default_preset_loader
+from server.engine.assembly import Assembly, PresetLoader, RoundSnapshot, default_preset_loader
 from server.engine.interaction import GenerationContext, LoopFailure, LoopState, Request
 from server.engine.locks import WorldLocks
 from server.engine.messages import reorder_step_tool_messages
@@ -41,6 +40,9 @@ from server.world.paths import NARRATIVE_FILE
 
 logger = logging.getLogger(__name__)
 
+#: Sentinel: "read the current draft" differs from an explicit ``None``.
+_UNSET = object()
+
 
 class GenerationRunner:
     """Owns the in-memory run handles and the generation tasks."""
@@ -54,14 +56,13 @@ class GenerationRunner:
         plugin_tools: Mapping[str, PluginTool] | None = None,
     ) -> None:
         self.runs = RunRegistry()
-        staging = Staging(locks)
-        self.staging = staging
+        self.assembly = Assembly(preset_loader or default_preset_loader)
+        self.staging = Staging(locks, self.assembly)
         self.tools = ToolExecutor(
-            staging,
+            self.staging,
             plugin_tools,
         )
         self.terminal = Terminal(locks)
-        self.assembly = Assembly(preset_loader or default_preset_loader)
         self.model = ModelCaller(client_factory or default_client_factory, self.tools.tool_defs)
 
     # -- entry points -----------------------------------------------------
@@ -73,7 +74,15 @@ class GenerationRunner:
         round_no: int,
         mode: str,
         trigger: dict,
+        player_action: str | None | object = _UNSET,
+        snapshot: RoundSnapshot | None = None,
     ) -> str:
+        text = _trigger_text(trigger)
+        if player_action is _UNSET:
+            player_action = await asyncio.to_thread(
+                rounds.read_player_action, ctx.world_dir, round_no
+            )
+        action = player_action or ""
         interaction_id = ev.new_interaction_id()
         request = Request(
             ctx=ctx,
@@ -81,11 +90,13 @@ class GenerationRunner:
             round_no=round_no,
             mode=mode,
             channel=ev.CHANNEL_STORY,
-            kind=str(trigger.get("type") or ev.KIND_CONTINUE),
-            text=_trigger_text(trigger),
-            entry="advance",
+            kind=ev.KIND_PLAYER_ACTION if text else ev.KIND_CONTINUE,
+            text=text,
             narrative_path=rounds.round_relative_path(round_no, NARRATIVE_FILE),
             user_event_id=ev.new_event_id(),
+            player_id=ctx.player_id,
+            player_action=action.strip() or None,
+            snapshot=snapshot,
         )
         await self._run(request)
         return interaction_id
@@ -95,9 +106,15 @@ class GenerationRunner:
         ctx: GenerationContext,
         *,
         round_no: int,
-        conversation: Sequence[tuple[str, str]],
         user_text: str,
+        player_action: str | None | object = _UNSET,
+        snapshot: RoundSnapshot | None = None,
     ) -> str:
+        if player_action is _UNSET:
+            player_action = await asyncio.to_thread(
+                rounds.read_player_action, ctx.world_dir, round_no
+            )
+        action = player_action or ""
         interaction_id = ev.new_interaction_id()
         request = Request(
             ctx=ctx,
@@ -107,10 +124,11 @@ class GenerationRunner:
             channel=ev.CHANNEL_DIRECTOR,
             kind=ev.KIND_MESSAGE,
             text=user_text,
-            entry="chat",
             narrative_path=rounds.round_relative_path(round_no, NARRATIVE_FILE),
             user_event_id=ev.new_event_id(),
-            conversation=tuple(conversation),
+            player_id=ctx.player_id,
+            player_action=action.strip() or None,
+            snapshot=snapshot,
         )
         await self._run(request)
         return interaction_id
@@ -126,9 +144,11 @@ class GenerationRunner:
         handle = RunHandle(request.interaction_id, request.channel)
         self.runs.register(request.ctx.world_id, handle)
         state: LoopState | None = None
+        user_staged = request.resume
         try:
             if not request.resume:
                 await self.staging.stage_user(request)
+                user_staged = True
             state = await asyncio.to_thread(self.assembly.assemble, request)
             await asyncio.to_thread(self.assembly.replay, request, state)
             try:
@@ -144,8 +164,10 @@ class GenerationRunner:
                 )
         except Exception as exc:  # noqa: BLE001 - a task must never crash silently
             logger.exception("Generation failed for world %s", request.ctx.world_id)
-            # An unexpected error must still close the interaction, otherwise
-            # the world stays blocked by an open interaction nobody can finish.
+            # Only close an interaction that actually wrote its user event; a
+            # failure while rendering the initial snapshot has no open log entry.
+            if not user_staged:
+                return
             if state is None:
                 state = LoopState(messages=[])
             await self.terminal.finish_failure(
@@ -284,7 +306,7 @@ class GenerationRunner:
 
 def _trigger_text(trigger: dict) -> str | None:
     text = trigger.get("text")
-    return text if isinstance(text, str) and text.strip() else None
+    return text.strip() if isinstance(text, str) and text.strip() else None
 
 
 def _resume_request(ctx: GenerationContext, interaction_id: str) -> Request:
@@ -295,19 +317,18 @@ def _resume_request(ctx: GenerationContext, interaction_id: str) -> Request:
         raise ValueError(f"interaction {interaction_id} has no request event")
     channel = str(user.get("channel"))
     kind = str(user.get("kind"))
-    entry = "chat" if channel == ev.CHANNEL_DIRECTOR else "advance"
-    round_no = int(user.get("round") or 1)
+    round_no = user["round"]
     return Request(
         ctx=ctx,
         interaction_id=interaction_id,
         round_no=round_no,
-        mode=str(user.get("mode") or "creative"),
+        mode=user["mode"],
         channel=channel,
         kind=kind,
-        text=user.get("text") if isinstance(user.get("text"), str) else None,
-        entry=entry,
+        text=user["text"],
         narrative_path=rounds.round_relative_path(round_no, NARRATIVE_FILE),
-        user_event_id=str(user.get("event_id")),
-        conversation=sources.legacy_chat_exchanges(ctx.world_dir) if entry == "chat" else (),
+        user_event_id=user["event_id"],
+        player_id=user["player"],
+        player_action=user["player_action"],
         resume=True,
     )

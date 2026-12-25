@@ -51,7 +51,21 @@ STORY_KINDS = frozenset({KIND_PLAYER_ACTION, KIND_CONTINUE})
 
 _BASE_FIELDS = ("at", "event_id", "interaction_id", "seq", "round")
 REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
-    USER: _BASE_FIELDS + ("channel", "kind", "text", "interaction_no"),
+    USER: _BASE_FIELDS
+    + (
+        "channel",
+        "kind",
+        "text",
+        "interaction_no",
+        "player",
+        "player_action",
+        "system_snapshot",
+        "context_snapshot",
+        "history_enabled",
+        "history_budget",
+        "preset_id",
+        "preset_hash",
+    ),
     MODEL_REPLY: _BASE_FIELDS + ("step", "in_reply_to", "raw", "text", "generator", "prompt"),
     TOOL_CALL: _BASE_FIELDS + ("step", "in_reply_to", "call_id", "name", "args"),
     TOOL_RESULT: _BASE_FIELDS + ("step", "in_reply_to", "call_id", "ok", "summary"),
@@ -101,13 +115,24 @@ def validate_event(event: dict) -> bool:
         return False
     if ev_type == USER:
         interaction_no = event.get("interaction_no")
-        return (
+        if not (
             isinstance(event.get("channel"), str)
             and isinstance(event.get("kind"), str)
             and (event.get("text") is None or isinstance(event.get("text"), str))
             and _is_int(interaction_no)
             and interaction_no >= 1
-        )
+        ):
+            return False
+        for key in ("player", "player_action"):
+            if event[key] is not None and not isinstance(event[key], str):
+                return False
+        for key in ("system_snapshot", "context_snapshot", "preset_id", "preset_hash"):
+            if not isinstance(event[key], str):
+                return False
+        if not isinstance(event["history_enabled"], bool):
+            return False
+        budget = event["history_budget"]
+        return budget is None or (_is_int(budget) and budget > 0)
     parent = event.get("in_reply_to")
     if not isinstance(parent, str) or not parent:
         return False
@@ -222,6 +247,14 @@ def user_event(
     text: str | None,
     at: str | None = None,
     seq: int = 0,
+    player: str | None = None,
+    player_action: str | None = None,
+    system_snapshot: str = "",
+    context_snapshot: str = "",
+    history_enabled: bool = True,
+    history_budget: int | None = 16000,
+    preset_id: str = "",
+    preset_hash: str = "",
 ) -> dict:
     event = _base(
         USER,
@@ -238,6 +271,14 @@ def user_event(
             "kind": kind,
             "text": text,
             "interaction_no": interaction_no,
+            "player": player,
+            "player_action": player_action,
+            "system_snapshot": system_snapshot,
+            "context_snapshot": context_snapshot,
+            "history_enabled": history_enabled,
+            "history_budget": history_budget,
+            "preset_id": preset_id,
+            "preset_hash": preset_hash,
         }
     )
     return event

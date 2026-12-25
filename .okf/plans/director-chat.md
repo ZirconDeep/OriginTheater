@@ -94,7 +94,7 @@ stale_after: "2027-03-15T00:00:00Z"
 - `world/history.py`：`CHAT` 类型与 `REQUIRED_FIELDS`、`chat_record()` 构造器、线程读取辅助（复用 `read_records`）；提案推导与快照过滤 `chat`。
 - `llm/prompts.py`：`chat_messages()`、`chat_template_hash()`、`CHAT_TEMPLATE_ID`。
 - `llm/tools.py`：工具 schema 与调用映射；回复文字作为说明文字来源。
-- `engine/generation.py`：`GenerationRunner.chat(...)`；`_Attempt` 增加对话种类标记；`_finish` 按“是否有写调用 + 是否有待审批”分流到对话记录 / 修订 / 推进；对话失败写 `chat`（含 error）；沿用单世界 in-flight 门禁与结束时一次提交。
+- `engine/generation.py`：`GenerationRunner.start_director_turn(...)`；`_Attempt` 增加对话种类标记；`_finish` 按“是否有写调用 + 是否有待审批”分流到对话记录 / 修订 / 推进；对话失败写 `chat`（含 error）；沿用单世界 in-flight 门禁与结束时一次提交。
 - `interface/flow.py`：`chat_message()` 编排（锁内校验、解析记录轮、调度任务）；删除 `modify()`。
 - `api/director.py`（新）+ `api/schemas.py`：消息端点与 DTO（`DirectorMessage` 判别联合：`chat` / `proposal` / `approved` / `rejected` / `failed`）。
 - `frontend`：`DirectorPanel` 改为对话线程（消息列表、内联方案卡片保留批准/拒绝与展示配置、底部输入框、生成中占位、自动滚动）；沉浸模式不提供对话输入（显示切换到创作模式的提示与按钮）；`client.ts` 新增方法与查询键；删除修改意见 UI。
@@ -145,7 +145,7 @@ stale_after: "2027-03-15T00:00:00Z"
 - W1 `world/history.py`：新增 `chat` 记录（`chat_record`、必填字段校验）与 `read_conversation`/`chat_turns` 线程读取；提案推导与状态快照只看四类生命周期记录（`latest_record`/`status_snapshot`），`chat` 对提案状态透明。
 - W2 `llm/tools.py`：工具 schema 与调用映射，回复文字作为说明文字来源；`llm/prompts.py` 新增 `chat-v1` 模板与 `chat_messages`（待审批方案全文、预算分片、对话切片、超预算报错）；移除 `modify-v2` 与 `modify_messages`。
 - W3 `engine/generation.py`：新增 `GenerationRunner.chat` 与输出分类（无写调用=chat 记录；有写调用+待审批=修订 `based_on`；有写调用无待审批=新一轮 `导演消息`）；对话失败与方案校验失败写入 `chat`（含 error），待审批保持；`interface/flow.py` 新增 `chat_message`/`messages`、移除 `modify`；新增 `api/director.py`（`POST/GET /worlds/{id}/director/messages`），移除 `modify` 端点与 `ModifyRequest`；新路径加入轮询访问日志降噪；OpenAPI 与前端类型重新生成。
-- W4 `web`：`DirectorPanel` 改为对话线程（用户/AI 气泡、内联方案卡片含批准/拒绝与展示配置、生成中占位、自动滚动；沉浸模式只读显示线程并禁用输入框）；导演交互按剧情轮分块（每轮一个边框块 + `第 N 轮` 标题、`data-round` 锚点，块内条目以分隔线与类型标签区分、不再单独分框）；桌面下页面不整体滚动，剧情面板与导演面板各自内部滚动（剧情输入框与导演输入框分别钉在底部），双栏按轮双向同步滚动（仅当对应块不可见时对齐，窄屏或侧栏关闭时停用）；`StoryPage` 轮询并失效对话查询；`client.ts` 新增 `directorMessages`/`sendMessage`、移除 `modify`。
+- W4 `web`：`DirectorPanel` 改为对话线程（用户/AI 气泡、内联方案卡片含批准/拒绝与展示配置、生成中占位、自动滚动；沉浸模式只读显示线程并禁用输入框）；导演交互按剧情轮分块（每轮一个边框块 + `第 N 轮` 标题、`data-round` 锚点，块内条目以分隔线与类型标签区分、不再单独分框）；桌面下页面不整体滚动，剧情面板与导演面板各自内部滚动（剧情输入框与导演输入框分别钉在底部），双栏按轮双向同步滚动（仅当对应块不可见时对齐，窄屏或侧栏关闭时停用）；`StoryPage` 轮询并失效对话查询；`client.ts` 新增 `directorEvents`/`sendMessage`、移除 `modify`。
 - W5 测试：当时新增导演对话契约套件，并把 modify 相关既有用例迁移为对话路径；该套件后来删除。当前覆盖为 `test_api_runs.py`、`test_engine_loop.py`、`test_edit_input.py`、`test_world_history.py` 与 `test_llm.py`。
 - 输入保留显示：剧情轮展示其来源输入——`RoundPayload.trigger` 由 `history.round_trigger` 取该轮最近一次批准记录所引用 proposal 的 `input`（玩家行动/继续推进/导演指令/修订要求，M0 轮为空）；导演线程的方案条目与待审批卡片同样显示输入。用户输入与 AI 内容分框呈现：剧情轮内用户输入与 AI 正文各自单独成框（用户框带左侧强调线，正文框为浅底色），导演线程的用户消息与输入标注同为输入框样式，AI 回复与方案内容留在轮框内。
 

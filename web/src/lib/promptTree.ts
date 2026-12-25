@@ -1,14 +1,19 @@
 /** Pure preset-tree helpers shared by the prompt page and its tests. */
 
-export type Entries = 'advance' | 'chat' | 'both'
-
 export type PromptTreeNode = {
   id: string
   name: string
   enabled: boolean
-  entries: Entries
   text: string | null
   children: PromptTreeNode[]
+  budget: number | null
+}
+
+/** The single engine node between the world snapshot and the current input. */
+export type RoundHistoryNode = {
+  id: string
+  name: string
+  enabled: boolean
   budget: number | null
 }
 

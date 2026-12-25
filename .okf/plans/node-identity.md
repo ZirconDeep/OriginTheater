@@ -52,7 +52,7 @@ Interaction-Id: <interaction_id>
 - 删除 `event_nodes` 的按轮列表、行号索引、`_NodeCursor`、`_attribute_commits`、`_count_event_bytes`、`_blob_bytes` 及相关的 `Branch`/`Blob`/`parse_event_lines` 引用；不再读日志 blob 推断归属。
 - **重复与非法**：同一 ID 出现在多个提交（历史被手工复制等）时该 ID 整体不归属，不取最新或第一个；无附加行、值不合法、同一提交多条附加行的同理。没有主题/路径/行数兜底。
 - 缓存沿用进程内锁，只按世界保存 `(line, tip, mapping)`：同一 tip 复用；未命中时（新提交、回退、切线路、强制重置、同名分支重建）沿当前线路第一父链重建。不再保存字节或行数状态。
-- 调用方统一取 `event["interaction_id"]` 查映射：`input_nodes`、`round_story_flow`（`input` 与正文项都按产生它的交互 ID）、`director_thread` / `flow.story`、`api.narrative.read_rounds`（参数从 `nodes_by_round` 改为交互映射）、`plugins.host._round_facts`。未归属时 `node=None`，交互仍存在时 `interaction_id` 保持原值；`input_nodes` 只返回有归属的用户输入。
+- 调用方统一取 `event["interaction_id"]` 查映射：`input_nodes`、`round_story_flow`（`input` 与正文项都按产生它的交互 ID）、`views.director_thread` / `flow.story`、`api.narrative.read_rounds`（参数从 `nodes_by_round` 改为交互映射）、`plugins.host._round_facts`。未归属时 `node=None`，交互仍存在时 `interaction_id` 保持原值；`input_nodes` 只返回有归属的用户输入。
 - Git 历史图仍照常列出所有提交（含人工提交），只是没有节点归属、不可作为输入编辑锚点、插入插件按轮事实时 `commit_hash=None`。
 
 ## N3 删除节点展示元数据

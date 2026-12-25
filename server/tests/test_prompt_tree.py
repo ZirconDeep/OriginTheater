@@ -226,7 +226,6 @@ def test_player_variable_full_text_and_empty_state():
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="原始全文",
     )
     with_player = expand(make_preset(user=[leaf("{{player}}")]), src=source(player=player))
     assert "原始全文" in with_player.messages[1]["content"]
@@ -363,7 +362,6 @@ def test_player_exceeding_node_budget_fails():
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="长" * 500,
     )
     preset = make_preset(user=[leaf("{{player}}", budget=100)])
     with pytest.raises(prompt_tree.PromptBudgetExceeded):
@@ -379,7 +377,6 @@ def test_player_fits_but_sibling_content_overflows_truncates_not_fails():
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="玩家",
     )
     preset = make_preset(
         user=[leaf("{{player}}", name="p"), leaf("文" * 900, name="rest")],
@@ -396,7 +393,6 @@ def test_player_nested_in_group_with_budget_fails_when_it_cannot_fit():
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="长" * 500,
     )
     inner = group([leaf("{{ player }}", name="p")], name="outer", budget=100)
     preset = make_preset(user=[inner])
@@ -410,7 +406,6 @@ def test_player_variable_with_spaces_resolves_and_is_protected():
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="长" * 500,
     )
     preset = make_preset(user=[leaf("前文{{ player }}", budget=100)])
     with pytest.raises(prompt_tree.PromptBudgetExceeded):
@@ -433,7 +428,6 @@ def test_an_oversized_player_does_not_fail_text_that_never_shows_it(user, total_
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="长" * 500,
     )
 
     result = expand(make_preset(user=user, total_budget=total_budget), src=source(player=player))
@@ -466,7 +460,6 @@ def test_player_exceeding_total_budget_fails():
         type="Character",
         title="主角",
         description="勇者",
-        combined_markdown="长" * 500,
     )
     preset = make_preset(user=[leaf("{{player}}")], total_budget=200)
     with pytest.raises(prompt_tree.PromptBudgetExceeded):

@@ -17,9 +17,10 @@ from server.world.files.paths import (
     is_index_path,
     is_root_index,
 )
-from server.world.paths import WORLD_FILE, path_key
+from server.world.paths import PLAYER_ACTION_FILE, WORLD_FILE, path_key
 
 _NARRATIVE_PATH_PATTERN = re.compile(r"^plot/round-\d+/narrative\.md$")
+_PLAYER_ACTION_SUFFIX = f"/{PLAYER_ACTION_FILE}"
 
 
 Effects = dict[str, tuple[str, str | None]]
@@ -226,6 +227,10 @@ def validate_ops(ops: Sequence[FileOp], *, narrative_path: str) -> str | None:
     application transaction, so a change set that passes one cannot fail the
     other.
     """
+    if not _NARRATIVE_PATH_PATTERN.fullmatch(narrative_path):
+        raise ValueError("narrative_path must match plot/round-XX/narrative.md")
+    action_path = narrative_path.rsplit("/", 1)[0] + _PLAYER_ACTION_SUFFIX
+    has_narrative = any(file.path == narrative_path and file.op != "delete" for file in ops)
     seen: dict[str, str] = {}
     for file in ops:
         key = path_key(file.path)
@@ -233,6 +238,14 @@ def validate_ops(ops: Sequence[FileOp], *, narrative_path: str) -> str | None:
         if previous is not None and previous != file.path:
             return f"invalid change-set path {file.path!r}: differs only by case from {previous!r}"
         seen[key] = file.path
+        if file.path == action_path and has_narrative and file.op != "delete":
+            # Engine-included operation: the round's player-action draft is
+            # folded into the change set that writes the round narrative.
+            # Model tools never reach this branch: validate_path (used while
+            # folding write/edit/delete calls) still refuses every plot path.
+            if not file.content.strip():
+                return f"invalid player action {file.path!r}: player action must not be empty"
+            continue
         if file.op == "delete":
             reason = validate_delete_path(file.path)
         else:
