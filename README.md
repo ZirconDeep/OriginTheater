@@ -1,124 +1,125 @@
 # OriginTheater
 
-本地优先的 AI 叙事导演系统。M0–M4、M3.5、R2 与插件框架已交付：单进程本地 Web 应用，走通
-“用户触发 → 工具循环读改世界 → 模式决定批准 → 写入 world → 单次 Git commit → 重启恢复”的闭环，
-支持世界状态维护、统一历史（回退、分支、清理）、自由提示词树，以及可扩展插件框架（内置插件逐个接入中）。
+**English** | [简体中文](README.zh-CN.md)
 
-## 前置要求
+**A freeform, local-first AI roleplay and narrative system.**
 
-- [uv](https://docs.astral.sh/uv/)：负责 Python 3.11+ 环境与依赖，无需预装 Python。
-- Node.js 20.19+ 或 22.12+ 与 npm：开发前端或运行 `start.bat` / `scripts/start.sh` 时需要（启动脚本会检查 `npm`）。
+OriginTheater is a personal, local-first AI roleplay and storytelling system. Instead of locking your story into rigid templates or a closed chatbox, worlds, characters, gameplay, and prompts can all evolve freely—and rather than passively waiting for replies, you collaborate with AI to build and shape a living world. Dive in for the thrill of the unknown, or step in at any moment to discuss direction, refine lore, review changes, or roll back and branch from any point so the story stays under control without losing its freedom.
 
-## 快速开始
+## Core Features
 
-双击根目录的 `start.bat`，或在终端运行：
+### Freely Evolving Worlds & Characters
+> Traditional roleplay tools often revolve around rigid character cards and scattered lorebook entries, leaving little room for rich, living worlds.
+
+OriginTheater breaks free from fixed schemas: characters, locations, factions, events, relationships, and custom rules can be organized however you like and evolve naturally with the story. You can also assign, switch, or clear your active player character at any time—playing from different perspectives or watching the story unfold as an observer.
+
+### Living World State & Round-Scoped Context
+> In long-running stories, relying on chat history alone leads to forgotten details and contradictions, while stuffing every note into the prompt quickly dilutes the model's attention.
+
+OriginTheater continuously distills and maintains structured world files as the story progresses, letting the AI inspect and update what it needs on demand instead of dumping unrelated lore into every request. Within a story round, collaboration stays continuous; across rounds, context starts lean and looks back only when needed—balancing long-term coherence with sharp per-turn focus.
+
+### Immersive & Creative Modes
+> Hands-off generation can easily drift off course, while constant manual intervention breaks immersion.
+
+Both modes share the same world and history, and you can switch between them at any time:
+- **Immersive Mode**: Stay in the story—enter your action or continue directly on the story page, enjoy unexpected turns, and let the world update alongside the narrative.
+- **Creative Mode**: Keep the narrative and an editable player-action draft on the left, with a dedicated director thread on the right to brainstorm, update world lore without advancing the plot, or co-write the next round together.
+
+### Unified History for Story, Lore & Discussion
+> Rolling back or branching in a typical chat app usually rewinds only the conversation, leaving altered world state behind.
+
+OriginTheater keeps story prose, world lore, and director discussions tightly synchronized on one unified timeline. Whether you roll back to an earlier point, fork a parallel timeline, clean up unused branches, or edit and resend a previous input, the entire world restores together—freeing you to explore alternate paths and see what else might happen.
+
+### Freeform Prompt Tree
+> Flat linear prompts are hard to organize modularly, and hand-maintained lore blocks quickly fall out of sync with the current world.
+
+OriginTheater includes a visual tree-based prompt workbench with grouping, nesting, drag-and-drop reordering, and per-node toggles. Prompt entries support dynamic variable references to world content, staying automatically up to date as the world evolves.
+
+## Quick Start
+
+### Requirements
+
+- [uv](https://docs.astral.sh/uv/): manages Python 3.11+ and dependencies automatically (no pre-installed Python needed).
+- Node.js `20.19+` or `22.12+` (with `npm`): required to build the frontend on first launch.
+- An OpenAI-compatible model endpoint with **native tool calling (`tools`)** support (such as Ollama, LM Studio, or any compatible cloud API).
+
+> **Note**: The web interface and built-in default prompt preset are currently in Simplified Chinese.
+
+### Launch
+
+```sh
+git clone https://github.com/ZirconDeep/OriginTheater.git
+cd OriginTheater
+```
+
+**Windows** (double-click `start.bat` in the repository root, or run in a terminal):
 
 ```powershell
 .\start.bat
 ```
 
+**Linux / macOS** (requires `curl` for readiness checks):
+
 ```sh
 sh scripts/start.sh
 ```
 
-脚本会检查 `uv`/`npm`、同步依赖、缺失时安装前端依赖、产物过期时重建 `web/dist`，
-随后启动单进程并等待 `/api/health` 就绪后打开浏览器；已在运行时会直接打开浏览器。
+The launcher syncs dependencies, builds the frontend when needed, starts the local server, and opens your browser automatically (or opens it directly if already running).
 
-- Windows：`start.bat` 转发到 `scripts/start.ps1`，参数为 `-NoBrowser`、`-Rebuild`。
-- POSIX：`scripts/start.sh` 的参数为 `--no-browser`、`--rebuild`；就绪检测需要 `curl`，打开浏览器需要 `xdg-open` 或 `open`。
+Options: `-NoBrowser` / `-Rebuild` on Windows; `--no-browser` / `--rebuild` on Linux & macOS.
 
-等价的手动步骤：
+<details>
+<summary>Manual step-by-step launch</summary>
 
-```powershell
+```sh
 uv sync
 npm ci --prefix web
 npm run build --prefix web
 uv run origintheater
 ```
 
-浏览器访问 <http://127.0.0.1:8765>；`/api/health` 返回服务状态、版本与数据目录。
-需要更新前端依赖时，在 `web/` 目录内执行 `npm install`。
+Then open `http://127.0.0.1:8765` in your browser.
 
-## 开发
+</details>
 
-```powershell
-scripts/dev.ps1
+### First Run
+
+1. Open <http://127.0.0.1:8765> (the default port can be overridden via environment variable).
+2. Go to **Model Settings (`模型设置`)** in the sidebar, pick a pre-seeded profile (`ollama`, `lm-studio`, `openai`) or create a new one, enter your endpoint URL, model name, and API key (if required), optionally use **Fetch Models (`获取模型列表`)** and **Test Connection (`测试连接`)**, then save—and click **Use (`使用`)** next to the profile if you are not using the default `ollama` profile.
+3. Return to **Worlds (`世界列表`)**, create a new world, and start your first round in either Immersive or Creative mode.
+
+> **Security Notice**: The server binds strictly to loopback `127.0.0.1` (default port `8765`) for single-user local use. It enforces same-origin and loopback `Host` checks against cross-site browser requests, but does not provide multi-user authentication—**do not expose it directly to the public internet**. API keys stay local in `data/credentials.json`, are never written to logs, and are masked to their last four characters in the UI.
+
+## World Saves & Sharing
+
+Each world lives as a self-contained plain-text directory under `data/worlds/` with its full version history, ready to back up, move, or share—without including your API keys or personal runtime settings:
+
+```text
+<world-directory>/
+├── world.json            # World identity and metadata
+├── index.md              # World navigation index
+├── plot/                 # Story rounds: prose, player actions, and interaction logs
+│   └── round-01/
+│       ├── narrative.md
+│       ├── player-action.md
+│       └── director.jsonl
+├── characters/           # Character profiles (organize freely)
+├── lore/                 # Worldbuilding, locations, events, rules, and custom notes
+└── .git/                 # Unified history of story, lore, and branches
 ```
 
-```sh
-sh scripts/dev.sh
-```
+Outside of `world.json`, `index.md`, `plot/`, and `.git/`, world files are not restricted to fixed folders or categories—plain Markdown files blend right into the world and can be read or edited in any text editor.
 
-后端 <http://127.0.0.1:8765>，前端 <http://localhost:5173>，Vite 代理 `/api`。
+## More Ways to Play
 
-## 测试与检查
+OriginTheater avoids locking you into a single genre, ruleset, or playstyle—use it as an immersive interactive novel, an open tabletop sandbox, a long-form collaborative writing studio, or a multi-branch what-if playground. With a freeform prompt tree, flexible world structure, and extensible capabilities, there is plenty more to combine and explore on your own terms.
 
-```powershell
-uv run pytest
-uv run ruff check .
-uv run ruff format --check server
-npm run lint --prefix web
-npm test --prefix web
-```
+## License
 
-## 配置
+Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
 
-| 变量 | 默认值 | 说明 |
-|---|---|---|
-| `ORIGINTHEATER_DATA_DIR` | 仓库根 `data/` | 运行数据根目录：`worlds/`、`state/`、`tmp/`、`logs/` |
-| `ORIGINTHEATER_PORT` | `8765` | 后端端口，同时被 Vite 代理读取 |
-| `ORIGINTHEATER_WEB_DIST` | 仓库根 `web/dist` | 前端构建产物位置 |
-| `ORIGINTHEATER_LOG_LEVEL` | `INFO` | 日志级别（`DEBUG`/`INFO`/`WARNING`/`ERROR`） |
-
-`data/` 不入版本控制；世界目录与其 Git 历史可整体复制迁移。
-
-## 日志
-
-运行日志输出到控制台与 `data/logs/origintheater.log`（5 MB 轮转，保留 3 份），uvicorn 的日志
-归一到同一格式；级别用 `ORIGINTHEATER_LOG_LEVEL` 覆盖。日志放在数据根下，随 `data/` 一起复制
-迁移。模型凭据与 API key 不会写入日志。
-
-## 模型凭据
-
-推进剧情需要一个 OpenAI 兼容端点，且模型必须支持原生工具调用（`tools`）：端点拒绝工具请求时，
-本次交互会失败并说明原因；端点若静默忽略工具，模型只能回复文字。启动时会把缺失的默认提供商配置（`ollama`、
-`lm-studio`、`openai`）直接补进凭据文件；已有同名配置（含密钥、模型名）与使用中的配置
-绝不改动，首次启动（凭据文件不存在时）整组写入并默认使用 `ollama`。在「模型设置」
-（`/settings/models`）里调整或新建配置后保存即可生效。点「获取模型列表」可以从端点读取
-模型名，保存成功后也会自动获取一次并显示完整列表；点击模型名输入框或右侧箭头即可
-展开已获取的列表。列表只是输入建议，仍可直接手填模型名。获取失败只显示提示，不阻断
-保存。「测试连接」只检查端点是否连通，同样不阻断保存。配置是全局的，不按世界保存；
-获取到的列表只在当前页面会话中保留，不写入凭据文件。注意：主动删除的默认配置下次
-启动会重新出现，不用的话留着或改成指向自己端点的配置即可。
-
-也可以直接编辑数据根的 `data/credentials.json`：
-
-```json
-{
-  "schema_version": 1,
-  "active": "ollama",
-  "profiles": {
-    "ollama": {
-      "base_url": "http://127.0.0.1:11434/v1",
-      "api_key": "",
-      "model": "qwen3:14b"
-    }
-  }
-}
-```
-
-`api_key` 可留空。凭据文件缺失或损坏时，「模型设置」页会显示诊断，可直接填写并覆盖保存
-修复；生成仍返回 `credentials_missing`，不影响其他功能。密钥只写入本机数据文件，界面、
-响应与日志都只显示末四位提示。
-
-## 当前状态
-
-M0–M4、M3.5、R2 与插件框架已完成（内置插件待接入）：
-世界创建与打开、真实模型推进、沉浸/创作两种模式、变更集审批与导演对话、世界状态维护与外部只读授权、
-统一历史（回退、分支、清理）、流式生成状态展示、界面内配置模型提供商、自由提示词树、插件设置页（`/settings/plugins`）、
-剧情轮插件动作栏与媒体条，每次用户输入一次 Git 提交，以及重启与复制数据根恢复。
-M4 与插件系统的浏览器端到端走查仍待进行；MVP 剩 M5 分发与打磨，详见 `.okf/plans/mvp-stages.md`。
-
-## 许可证
-
-本项目采用 [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE) 开源许可。
+<p>
+  <img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square" alt="License: AGPL-3.0" height="16" />
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?style=flat-square" alt="Python 3.11+" height="16" />
+  <img src="https://img.shields.io/badge/Frontend-React%2019-61DAFB.svg?style=flat-square" alt="React 19" height="16" />
+</p>
