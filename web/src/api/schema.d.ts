@@ -1018,11 +1018,8 @@ export interface components {
              * @default true
              */
             enabled: boolean;
-            /**
-             * Budget
-             * @default 16000
-             */
-            budget: number | null;
+            /** Budget */
+            budget?: number | null;
         };
         /**
          * HistoryNodePayload
@@ -1336,13 +1333,22 @@ export interface components {
          *
          *     ``text`` is None for group nodes and the node text for leaves. A group
          *     may carry an empty children list: it simply renders nothing until nodes
-         *     are dragged in, which keeps mid-edit saves possible.
+         *     are dragged in, which keeps mid-edit saves possible. A ``tool_rules``
+         *     node represents the engine-owned tool rules inside ``system``: its
+         *     position can be changed, while its content, enabled state and budget
+         *     remain locked to the engine.
          */
         "PresetNode-Input": {
             /** Id */
             id?: string;
             /** Name */
             name: string;
+            /**
+             * Kind
+             * @default node
+             * @enum {string}
+             */
+            kind: "node" | "tool_rules";
             /**
              * Enabled
              * @default true
@@ -1361,13 +1367,22 @@ export interface components {
          *
          *     ``text`` is None for group nodes and the node text for leaves. A group
          *     may carry an empty children list: it simply renders nothing until nodes
-         *     are dragged in, which keeps mid-edit saves possible.
+         *     are dragged in, which keeps mid-edit saves possible. A ``tool_rules``
+         *     node represents the engine-owned tool rules inside ``system``: its
+         *     position can be changed, while its content, enabled state and budget
+         *     remain locked to the engine.
          */
         "PresetNode-Output": {
             /** Id */
             id?: string;
             /** Name */
             name: string;
+            /**
+             * Kind
+             * @default node
+             * @enum {string}
+             */
+            kind: "node" | "tool_rules";
             /**
              * Enabled
              * @default true
@@ -1433,6 +1448,11 @@ export interface components {
              * @default
              */
             text: string;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
         };
         /**
          * PromptPreset
@@ -1447,11 +1467,8 @@ export interface components {
             schema_version: 2;
             /** Preset Id */
             preset_id?: string;
-            /**
-             * Total Budget
-             * @default 16000
-             */
-            total_budget: number | null;
+            /** Total Budget */
+            total_budget?: number | null;
             /** System */
             system?: components["schemas"]["PresetNode-Input"][];
             /** Context */
@@ -1471,11 +1488,8 @@ export interface components {
             schema_version: 2;
             /** Preset Id */
             preset_id?: string;
-            /**
-             * Total Budget
-             * @default 16000
-             */
-            total_budget: number | null;
+            /** Total Budget */
+            total_budget?: number | null;
             /** System */
             system?: components["schemas"]["PresetNode-Output"][];
             /** Context */
@@ -1489,6 +1503,11 @@ export interface components {
             /** Error */
             error?: string | null;
             preset?: components["schemas"]["PromptPreset-Output"] | null;
+            /**
+             * Tool Rules Text
+             * @default
+             */
+            tool_rules_text: string;
         };
         /** PromptPreviewRequest */
         PromptPreviewRequest: {

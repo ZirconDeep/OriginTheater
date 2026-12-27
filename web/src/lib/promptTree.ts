@@ -1,8 +1,11 @@
 /** Pure preset-tree helpers shared by the prompt page and its tests. */
 
+export type PromptTreeNodeKind = 'node' | 'tool_rules'
+
 export type PromptTreeNode = {
   id: string
   name: string
+  kind?: PromptTreeNodeKind
   enabled: boolean
   text: string | null
   children: PromptTreeNode[]
@@ -17,8 +20,63 @@ export type RoundHistoryNode = {
   budget: number | null
 }
 
+export function isToolRules(node: PromptTreeNode): boolean {
+  return node.kind === 'tool_rules'
+}
+
 export function isGroup(node: PromptTreeNode): boolean {
-  return node.text === null
+  return !isToolRules(node) && node.text === null
+}
+
+export function containsToolRules(node: PromptTreeNode): boolean {
+  return isToolRules(node) || node.children.some(containsToolRules)
+}
+
+export function hasToolRules(nodes: PromptTreeNode[]): boolean {
+  return nodes.some(containsToolRules)
+}
+
+export function collectSubtreeIds(node: PromptTreeNode): string[] {
+  return [node.id, ...node.children.flatMap(collectSubtreeIds)]
+}
+
+export function ancestorIds(nodes: PromptTreeNode[], targetId: string | null): string[] {
+  if (targetId === null) {
+    return []
+  }
+  const walk = (list: PromptTreeNode[], chain: string[]): string[] | null => {
+    for (const node of list) {
+      const nextChain = [...chain, node.id]
+      if (node.id === targetId) {
+        return nextChain
+      }
+      const found = walk(node.children, nextChain)
+      if (found !== null) {
+        return found
+      }
+    }
+    return null
+  }
+  return walk(nodes, []) ?? []
+}
+
+export function ancestorHasBudget(nodes: PromptTreeNode[], targetId: string | null): boolean {
+  if (targetId === null) {
+    return false
+  }
+  const walk = (list: PromptTreeNode[], budgeted: boolean): boolean | null => {
+    for (const node of list) {
+      if (node.id === targetId) {
+        return budgeted || node.budget !== null
+      }
+      const found = walk(node.children, budgeted || node.budget !== null)
+      if (found !== null) {
+        return found
+      }
+    }
+    return null
+  }
+  return walk(nodes, false) ?? false
 }
 
 export function findNode(nodes: PromptTreeNode[], id: string): PromptTreeNode | null {
@@ -56,7 +114,7 @@ export function applyMove(
   }
   if (parentId !== null) {
     const parent = findNode(nodes, parentId)
-    if (parent === null || parent.text !== null) {
+    if (parent === null || !isGroup(parent)) {
       return nodes
     }
   }
@@ -66,6 +124,9 @@ export function applyMove(
   const moving = dragIds
     .map((id) => findNode(nodes, id))
     .filter((node): node is PromptTreeNode => node !== null)
+  if (moving.some(containsToolRules) && ancestorHasBudget(nodes, parentId)) {
+    return nodes
+  }
 
   let detached = nodes
   for (const id of dragIds) {

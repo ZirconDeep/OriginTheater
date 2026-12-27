@@ -9,7 +9,10 @@ import pytest
 from server.llm.preset import (
     DEFAULT_HISTORY_BUDGET,
     DEFAULT_HISTORY_NAME,
+    DEFAULT_TOOL_RULES_NAME,
+    DEFAULT_TOTAL_BUDGET,
     PRESET_SCHEMA_VERSION,
+    TOOL_RULES_KIND,
     HistoryNode,
     PresetNode,
     PromptPreset,
@@ -81,7 +84,8 @@ def test_history_defaults_and_budget_validation():
     node = HistoryNode()
     assert node.name == DEFAULT_HISTORY_NAME == "本轮历史"
     assert node.enabled is True
-    assert node.budget == DEFAULT_HISTORY_BUDGET == 16000
+    assert node.budget is DEFAULT_HISTORY_BUDGET is None
+    assert HistoryNode(budget=16000).budget == 16000
     assert HistoryNode(budget=None).budget is None
     with pytest.raises(ValidationError):
         HistoryNode(budget=0)
@@ -110,7 +114,8 @@ def test_budget_must_be_positive():
 def test_total_budget_allows_null_and_positive_only():
     from pydantic import ValidationError
 
-    assert PromptPreset().total_budget == 16000
+    assert PromptPreset().total_budget is DEFAULT_TOTAL_BUDGET is None
+    assert PromptPreset(total_budget=16000).total_budget == 16000
     assert PromptPreset(total_budget=None).total_budget is None
     with pytest.raises(ValidationError):
         PromptPreset(total_budget=0)
@@ -122,11 +127,15 @@ def test_default_preset_is_v2_and_has_the_new_regions():
     assert preset.schema_version == 2
     system_names = [n.name for n in preset.system]
     context_names = [n.name for n in preset.context]
-    assert system_names == ["导演人格", "导演规则", "模式规则", "概念规则"]
+    assert system_names == ["导演人格", "导演规则", "模式规则", "概念规则", DEFAULT_TOOL_RULES_NAME]
+    assert preset.system[-1].kind == TOOL_RULES_KIND
+    assert preset.system[-1].enabled is True
+    assert preset.system[-1].budget is None
     assert context_names == ["最近正文"]
+    assert preset.total_budget is None
     assert preset.history.name == "本轮历史"
     assert preset.history.enabled is True
-    assert preset.history.budget == 16000
+    assert preset.history.budget is None
     # No entry filtering exists any more.
     for node in preset.system:
         assert not hasattr(node, "entries")
@@ -160,7 +169,7 @@ def test_default_preset_keeps_ids_across_calls_and_returns_independent_copies():
     second.history.budget = 5
     assert first.system[0].name == "导演人格"
     assert len(first.context) == 1
-    assert first.history.budget == 16000
+    assert first.history.budget is None
 
 
 def test_preset_hash_stable_across_formatting_and_sensitive_to_content():
@@ -360,6 +369,88 @@ def test_default_preset_carries_template_sentinels():
     assert "世界快照是轮初资料" in all_text
     concept_node = next(n for n in preset.system if n.name == "概念规则")
     assert concept_node.text == prompts.CONCEPT_RULES
+
+
+def test_tool_rules_node_validation():
+    from pydantic import ValidationError
+
+    rules = PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text="")
+    assert PromptPreset(system=[rules]).system[0].kind == TOOL_RULES_KIND
+
+    with pytest.raises(ValidationError, match="leaf"):
+        PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text=None)
+    with pytest.raises(ValidationError, match="empty"):
+        PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text="伪造")
+    with pytest.raises(ValidationError, match="children"):
+        PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text="", children=[])
+    with pytest.raises(ValidationError, match="children"):
+        PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text="", children=[leaf()])
+    with pytest.raises(ValidationError, match="enabled"):
+        PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text="", enabled=False)
+    with pytest.raises(ValidationError, match="budget"):
+        PresetNode(name="工具规则", kind=TOOL_RULES_KIND, text="", budget=100)
+    with pytest.raises(ValidationError, match="only allowed in system"):
+        PromptPreset(context=[rules])
+    with pytest.raises(ValidationError, match="at most one"):
+        PromptPreset(
+            system=[
+                PresetNode(name="a", kind=TOOL_RULES_KIND, text=""),
+                PresetNode(name="b", kind=TOOL_RULES_KIND, text=""),
+            ]
+        )
+    with pytest.raises(ValidationError, match="must not set a budget"):
+        PromptPreset(
+            system=[
+                PresetNode(
+                    name="grp",
+                    text=None,
+                    budget=50,
+                    children=[PresetNode(name="r", kind=TOOL_RULES_KIND, text="")],
+                )
+            ]
+        )
+    with pytest.raises(ValidationError, match="must not set a budget"):
+        PromptPreset(
+            system=[
+                PresetNode(
+                    name="grandparent",
+                    text=None,
+                    budget=50,
+                    children=[
+                        PresetNode(
+                            name="parent",
+                            text=None,
+                            children=[PresetNode(name="r", kind=TOOL_RULES_KIND, text="")],
+                        )
+                    ],
+                )
+            ]
+        )
+
+
+def test_old_v2_node_without_kind_deserializes_with_same_hash():
+    from server.llm.preset import preset_uses_variable
+
+    preset = default_preset()
+    payload = preset.model_dump(mode="json", exclude_none=True)
+    for node in payload["system"]:
+        if node.get("kind") == "node":
+            node.pop("kind", None)
+    for node in payload["context"]:
+        if node.get("kind") == "node":
+            node.pop("kind", None)
+    loaded = PromptPreset.model_validate(payload)
+    assert preset_hash(loaded) == preset_hash(preset)
+    assert preset_uses_variable(loaded, "concepts") is False
+
+
+def test_preset_hash_changes_when_tool_rules_moves():
+    preset = default_preset()
+    baseline = preset_hash(preset)
+    moved = preset.model_copy(deep=True)
+    rules = moved.system.pop()
+    moved.system.insert(0, rules)
+    assert preset_hash(moved) != baseline
 
 
 def test_v1_preset_file_is_rejected_as_unsupported_version(layout):

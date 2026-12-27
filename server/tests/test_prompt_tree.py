@@ -544,6 +544,46 @@ def test_system_message_always_ends_with_the_tool_tail():
     assert result.messages[1]["role"] == "user"
 
 
+def test_tool_rules_node_renders_in_place_without_duplication():
+    rules = PresetNode(name="工具规则", kind="tool_rules", text="")
+    preset = make_preset(system=[leaf("前"), rules, leaf("后")])
+    result = expand(preset)
+    content = result.messages[0]["content"]
+    assert content == f"前\n\n{prompt_tree.tool_rules_text()}\n\n后"
+    stats = {item.node_id: item for item in result.node_stats}
+    assert stats[rules.id].chars == len(prompt_tree.tool_rules_text())
+    assert stats[rules.id].truncated is False
+
+
+def test_tool_rules_node_inside_enabled_and_nested_disabled_groups():
+    rules = PresetNode(name="工具规则", kind="tool_rules", text="")
+    enabled = expand(make_preset(system=[group([leaf("前"), rules]), leaf("后")]))
+    assert enabled.messages[0]["content"] == f"前\n\n{prompt_tree.tool_rules_text()}\n\n后"
+
+    solo = expand(make_preset(system=[rules]))
+    assert solo.messages[0]["content"] == prompt_tree.tool_rules_text()
+
+    nested_disabled = expand(
+        make_preset(system=[group([group([rules], enabled=True)], enabled=False), leaf("规则")])
+    )
+    assert nested_disabled.messages[0]["content"] == f"规则\n\n{prompt_tree.tool_rules_text()}"
+
+
+def test_chat_recent_omission_marks_node_stat_truncated():
+    node = leaf("{{chat.recent}}", name="对话", budget=40)
+    src = source(conversation=(("第一句问题" * 5, "第一句回答" * 5), ("新问", "新答")))
+    result = expand(make_preset(context=[node]), src=src)
+    stats = {item.node_id: item for item in result.node_stats}
+    assert stats[node.id].truncated is True
+
+
+def test_tool_rules_node_inside_disabled_group_still_emits_tail():
+    rules = PresetNode(name="工具规则", kind="tool_rules", text="")
+    preset = make_preset(system=[group([rules], enabled=False), leaf("规则")])
+    result = expand(preset)
+    assert result.messages[0]["content"] == f"规则\n\n{prompt_tree.tool_rules_text()}"
+
+
 # -- current input tail T -----------------------------------------------------
 
 

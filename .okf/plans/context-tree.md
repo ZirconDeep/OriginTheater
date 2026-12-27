@@ -52,8 +52,8 @@ stale_after: "2027-03-31T00:00:00Z"
 
 # 现状（实现后）
 
-- 提示词预设升为 `schema_version: 2`（`server/llm/preset.py`），顶层为 `system` / `context` / `history`；`PresetNode` 不再有 `entries`，`history` 是单个 `HistoryNode`（`id` / `name` / `enabled` / `budget`）。默认预设为统一静态规则 + 仅含「最近正文」的 `context` + 启用、预算 16000 的 `history`；不做 v1 预设迁移，旧版本文件报 `unsupported_version`。[M4 自由提示词树](/plans/m4-prompt-tree.md)
-- 装配结果不再固定为两条消息：`system`（静态规则 + 工具规则尾）、`context`（独立 `user` 角色数据消息，空则跳过）、`history` 节点输出（本轮已完成交互原始轨迹，裁剪时前置非持久边界提示）、当前 `T`（动态模式/玩家标识/玩家行动/本次输入）依次进入请求；`messages.replay` 仍只重放当前交互自己的事件。
+- 提示词预设升为 `schema_version: 2`（`server/llm/preset.py`），顶层为 `system` / `context` / `history`；`PresetNode` 不再有 `entries`（新增可选 `kind: "node" | "tool_rules"`，引擎工具规则节点默认位于 `system` 末尾、可拖动调位但内容只读、不能禁用/删除或放进带上限的分组），`history` 是单个 `HistoryNode`（`id` / `name` / `enabled` / `budget`）。默认预设为统一静态规则 + 工具规则节点 + 仅含「最近正文」的 `context` + 启用的 `history`；`system`、`context.total_budget` 与 `history.budget` 默认均为无限制（`null`）；不做 v1 预设迁移，旧版本文件报 `unsupported_version`。[M4 自由提示词树](/plans/m4-prompt-tree.md)
+- 装配结果不再固定为两条消息：`system`（静态规则 + 工具规则，若 `tool_rules` 节点已在树内渲染则按其位置输出，否则引擎仍兜底追加）、`context`（独立 `user` 角色数据消息，空则跳过）、`history` 节点输出（本轮已完成交互原始轨迹，裁剪时前置非持久边界提示）、当前 `T`（动态模式/玩家标识/玩家行动/本次输入）依次进入请求；`messages.replay` 仍只重放当前交互自己的事件。
 - 每轮首个交互的 `user` 事件保存 `system_snapshot` / `context_snapshot`，并冻结 `history_enabled` / `history_budget` 与 `preset_id` / `preset_hash`；同轮后续交互复用该轮快照与历史配置，批准续行读日志快照而不是重展开（取代旧 PT-D12 重展开行为），缺少快照或非法字段直接报错，不做旧日志回退。`user` 事件还保存 `player` / `player_action` 请求时快照，历史投影只读日志。
 - 玩家行动文件 `plot/round-XX/player-action.md` 为正文级世界文件；创作模式剧情页保存草稿（`GET/PUT /api/worlds/{world_id}/player-action`），不触发导演交互；沉浸模式剧情页输入自动写入草稿并触发同一导演生成。草稿作为 `AppOwned.draft` 豁免生成与批准等门禁，随写入 `narrative.md` 的变更集一起应用提交（方案 2）；只有世界更新时它保持未提交。回退、分支、切线路、编辑重发等重建工作区的历史操作仍要求工作区干净（包括该草稿，需先清空/处理），以免覆盖作者草稿。
 - HTTP 上 `POST …/generations` 仅沉浸模式自动触发，`POST …/director/messages` 仅创作模式手动触发；二者共用同一 `GenerationRunner` 与统一装配路径，请求不再带 `entry`。创作模式 `edit_input` 对旧 story 输入返回 `mode_blocked`；创作模式剧情页输入只保存玩家行动草稿。
@@ -85,7 +85,7 @@ ContextPreset
 ## 请求消息顺序
 
 ```text
-[system]  统一的静态导演行为规则 + 模式规则 + 固定工具规则/输出方式
+[system]  统一的静态导演行为规则 + 模式规则 + 工具规则节点（缺失或父分组禁用时兜底追加）
 [context] 世界快照数据块：用户选配的概念/文件引用 → 最近正文（该轮正文 + 该轮玩家行动）
 [history] 同轮已完成交互的原始消息，按时间正序；开头可有边界提示（若有裁剪）
 [user]    当前输入尾部：当前模式 + 当前玩家角色标识 + 玩家行动 + 本次交互输入原文
@@ -98,8 +98,8 @@ ContextPreset
 
 | 区 | 所有者 | 产物 | 当前配置语义 |
 |---|---|---|---|
-| `system` | 预设节点 + 引擎固定尾段 | 一条 `role: "system"` | 统一的导演行为规则、两种模式规则、概念规则、用户自定义；不再按 `advance` / `chat` 分支；引擎固定追加工具规则与输出方式 |
-| `context` | 预设节点（原 `user` 组） | 一条世界快照数据消息（独立 `user` 角色数据消息） | 默认顺序：**用户选配的概念/文件引用 → 最近正文**；最近正文含上一轮 `narrative.md` 与该轮 `player-action.md`；不放玩家角色全文（运行时指针只在尾部给标识）、不放当前轮可编辑的玩家行动（在尾部动态给出）、不进 system；`total_budget`（默认 16000）约束此区正文 |
+| `system` | 预设节点 + 工具规则节点（缺失/禁用时兜底追加） | 一条 `role: "system"` | 统一的导演行为规则、两种模式规则、概念规则、用户自定义与只读可调位的 `tool_rules` 节点；不再按 `advance` / `chat` 分支 |
+| `context` | 预设节点（原 `user` 组） | 一条世界快照数据消息（独立 `user` 角色数据消息） | 默认顺序：**用户选配的概念/文件引用 → 最近正文**；最近正文含上一轮 `narrative.md` 与该轮 `player-action.md`；不放玩家角色全文（运行时指针只在尾部给标识）、不放当前轮可编辑的玩家行动（在尾部动态给出）、不进 system；`total_budget`（默认 `null` = 不限）约束此区正文 |
 | `history` | 引擎 | 0..n 条原始历史消息（开头可能带一条边界提示） | 无正文模板、无变量；配 `name` / `enabled` / `budget`；见下节 |
 | `input`（非预设） | 引擎 | 一条 `role: "user"` 的当前输入尾部 | 当前模式（`创作模式` / `沉浸模式`）、当前玩家角色标识（只填是哪个，不展开全文）、玩家行动（创作模式剧情页当前内容，可变）、本次交互输入原文；一交互一渲染，尾部固定到该交互结束 |
 
@@ -119,7 +119,7 @@ ContextPreset
 | `id` | uuid，必填 | 稳定标识，供预览统计与诊断引用 |
 | `name` | 非空字符串，默认「本轮历史」 | 编辑器显示名 |
 | `enabled` | bool，默认 true | false 时不输出历史消息，也不输出裁剪提示 |
-| `budget` | 正整数或 null（null = 不限），默认 16000 | 本节点可输出的历史字符预算；按每条投影消息的紧凑 JSON 序列化字符数计（`json.dumps(message, ensure_ascii=False, separators=(",", ":"))` 的长度），边界提示不计；独立于 `context.total_budget`，不计入后者 |
+| `budget` | 正整数或 null（null = 不限），默认 `null` | 本节点可输出的历史字符预算；按每条投影消息的紧凑 JSON 序列化字符数计（`json.dumps(message, ensure_ascii=False, separators=(",", ":"))` 的长度），边界提示不计；独立于 `context.total_budget`，不计入后者 |
 
 生成只有一个入口，默认树不再有 `advance` / `chat` 的 `entries` 过滤；`history` 也不按入口开关。暂不把根改造成任意类型节点列表：当前只有一种引擎生成块，第三个配置区已经足够；等出现第二种引擎块（摘要、检索召回）再泛化根节点。预设已升 `schema_version: 2`，`history` 有默认工厂；不兼容旧 v1 预设。
 
@@ -176,8 +176,8 @@ ContextPreset
 ## 与现有 M4 树的关系
 
 - 原 `system` / `user` 节点模型、变量、节点预算与编辑器交互能力沿用；去掉 `entries` 入口过滤的目标语义，`user` 组改名为 `context` 并固定在轮前，`system` 保持稳定统一的导演行为规则，`history` 增加在两者之后、输入尾部之前。
-- 默认预设调整结果：`system` 含导演人格、统一导演行为规则（原写作与对话规则合并，不再按入口分支）、模式规则（两种模式同一稳定文本）、概念规则；`context` 默认只含最近正文（用户可添加概念/文件引用）；移除玩家角色全文注入、已沉淀概念、最近对话节点；新增启用的 `history` 节点（预算 16000）；当前输入尾部由引擎生成，含玩家角色标识、玩家行动与本次输入。
-- 编辑器显示「系统提示」「世界快照（context）」「本轮历史」三个可配置区；`history` 节点可开关、编辑名称/预算，不能编辑正文或拖入其他节点；预览按所选世界渲染完整消息序列（含快照、历史、裁剪提示与当前输入尾部示意），并回报选中/移出的交互数与字符量；未选世界时标注无法预览历史。
+- 默认预设调整结果：`system` 含导演人格、统一导演行为规则（原写作与对话规则合并，不再按入口分支）、模式规则（两种模式同一稳定文本）、概念规则与可调位的只读 `工具规则` 节点；`context` 默认只含最近正文（用户可添加概念/文件引用）；移除玩家角色全文注入、已沉淀概念、最近对话节点；新增启用的 `history` 节点（默认不限）；`context.total_budget` 默认不限；当前输入尾部由引擎生成，含玩家角色标识、玩家行动与本次输入。
+- 编辑器显示「系统提示」「世界快照（context）」「本轮历史」三个可配置区；每个节点显示字符数与上限（`已禁用` / `已截断` 状态，进入页面/切换预览世界/保存后自动拉取计数；单节点上限输入非法时报错并禁用保存）；`世界快照` 上限输入框位于该分组头；`history` 节点可开关、编辑名称/上限，不能编辑正文或拖入其他节点；`工具规则` 节点位于 `system` 内，可拖动调整位置但内容只读、不能禁用/删除或放入带上限的分组；预览按所选世界渲染完整消息序列（含快照、历史、裁剪提示与当前输入尾部示意），并回报选中/移出的交互数与字符量；未选世界时标注无法预览历史。
 - 预览响应 `messages` 包含系统、世界快照、历史消息与当前输入尾部占位，角色顺序与真实请求一致；`system_chars`/`context_chars` 字段沿用（`context_chars` 指 context），并增加可选的历史选择统计字段（included/evicted/completed/chars/enabled/available）。
 
 # 预算与上下文开销
@@ -185,8 +185,8 @@ ContextPreset
 | 组成部分 | 受哪个预算约束 | 说明 |
 |---|---|---|
 | 静态 `system` 与工具规则 | 无 `total_budget` 约束；各节点自有 `budget` 可选 | 与现有 M4 一致 |
-| `context` 世界快照（用户选配概念/引用、最近正文含上一轮正文与玩家行动） | `total_budget`（默认 16000，作用于原 user 树的数据正文） | 全量概念不再进入；玩家角色全文不在其中，尾部只给标识；当前轮可编辑玩家行动不在其中，随当前输入尾部发送 |
-| `history` 原始消息与边界提示 | `history.budget`（独立，默认 16000 字符） | 按每条消息的紧凑 JSON 序列化字符数计；边界提示不计；整条交互装不下就移出 |
+| `context` 世界快照（用户选配概念/引用、最近正文含上一轮正文与玩家行动） | `total_budget`（默认 `null` 不限，作用于原 user 树的数据正文） | 全量概念不再进入；玩家角色全文不在其中，尾部只给标识；当前轮可编辑玩家行动不在其中，随当前输入尾部发送 |
+| `history` 原始消息与边界提示 | `history.budget`（独立，默认 `null` 不限；显式设置时按紧凑 JSON 字符计） | 按每条消息的紧凑 JSON 序列化字符数计；边界提示不计；整条交互装不下就移出 |
 | 当前输入尾部 | 不计入以上两个预设预算 | 模式值+玩家角色标识+玩家行动+本次输入；玩家行动大小可变，旧交互的尾部保留在历史中受 history 预算约束 |
 | 当前交互自己的循环消息 | 不占上述预算 | 仍无自动裁剪；自身超窗沿用失败，后续单列 harness 式压缩 |
 
@@ -217,11 +217,11 @@ ContextPreset
 
 # 实现结果
 
-- 预设与展开：`server/llm/preset.py`（schema v2、HistoryNode、统一静态导演规则默认预设、`preset_uses_variable`）、`server/llm/prompt_tree.py`（统一 system/context 展开、T 渲染、`{{player}}` 仅解析标识）、`server/runtime/presets.py`（v2-only 校验）。
+- 预设与展开：`server/llm/preset.py`（schema v2、`tool_rules` 节点与校验、`HistoryNode`、默认全不限、统一静态导演规则默认预设、`preset_uses_variable`）、`server/llm/prompt_tree.py`（统一 system/context 展开、`tool_rules` 就地渲染与兜底追加、`NodeStats.truncated`、T 渲染、`{{player}}` 仅解析标识）、`server/runtime/presets.py`（v2-only 校验）。
 - 上下文与历史：`server/engine/assembly.py`（轮快照含 history 配置/preset 标识、系统/context/history/T 装配、resume 读日志快照、无旧日志回退）、`server/engine/history.py`（完成交互投影、未回答工具调用闭合、预算选取、边界提示、合成终态）、`server/engine/messages.py` / `generation.py` / `staging.py` / `interaction.py` / `terminal.py` / `tool_calls.py`。
 - 世界层：`server/world/paths.py` / `rounds.py`（`player-action.md` 读写与 `plot.recent` 合并）、`effects.py` / `files/ops.py` / `log_state.py` / `events/constructors.py` / `events/reader.py`（草稿豁免、随正文变更集一次并入、`user` 事件快照字段）。
-- 接口：`server/interface/flow.py` / `views.py`、`server/api/schemas.py` / `prompts.py` / `narrative.py`（玩家行动 GET/PUT、`generations` 仅沉浸、`director/messages` 仅创作、统一 runner、预览三区与历史统计）。
-- 前端：`web/src/pages/StoryPage.tsx`（创作保存玩家行动、沉浸自动触发）、`web/src/pages/PromptTreePage.tsx` / `PromptTreeParts.tsx`（系统提示/世界快照/本轮历史三区）、`web/src/lib/promptPreset.ts` / `promptTree.ts` / `storyAction.ts`、`web/src/api/client.ts` / `schema.d.ts`。
+- 接口：`server/interface/flow.py` / `views.py`、`server/api/schemas.py` / `prompts.py` / `narrative.py`（玩家行动 GET/PUT、`generations` 仅沉浸、`director/messages` 仅创作、统一 runner、预览三区、`tool_rules_text`、`truncated` 与历史统计）。
+- 前端：`web/src/pages/StoryPage.tsx`（创作保存玩家行动、沉浸自动触发）、`web/src/pages/PromptTreePage.tsx` / `PromptTreeParts.tsx`（系统提示/世界快照/本轮历史三区、节点字符数与上限、只读 `tool_rules` 调位、上限校验报错、分组头 `context` 上限）、`web/src/lib/promptPreset.ts` / `promptTree.ts` / `storyAction.ts`、`web/src/api/client.ts` / `schema.d.ts`。
 - 测试：新增 `server/tests/test_context_tree.py` 与前端 `web/src/lib/storyAction.test.ts`，并更新既有预设、提示词、引擎、API、前端单元测试。
 
 关联记录：[M4 自由提示词树](/plans/m4-prompt-tree.md)、[生成层重做](/plans/generation-agent-loop.md)、[导演对话](/plans/director-chat.md)、[交互序号与提交主题](/plans/interaction-numbering.md)、[统一历史与回退分支](/plans/m3-history.md)、[Key Decisions](/decisions/key-decisions.md) D35、[Open Questions](/open-questions.md)。

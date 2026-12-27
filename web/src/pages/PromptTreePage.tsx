@@ -9,7 +9,19 @@ import {
   NodeRow,
   type PromptGroup,
 } from '../components/PromptTreeParts'
-import { applyMove, findNode, removeNode, type PromptTreeNode, type RoundHistoryNode } from '../lib/promptTree'
+import {
+  ancestorHasBudget,
+  ancestorIds,
+  applyMove,
+  collectSubtreeIds,
+  containsToolRules,
+  findNode,
+  isGroup,
+  isToolRules,
+  removeNode,
+  type PromptTreeNode,
+  type RoundHistoryNode,
+} from '../lib/promptTree'
 import {
   createPresetDraft,
   isValidBudgetInput,
@@ -87,6 +99,19 @@ function presetFieldLabel(field: string): string {
   return field
 }
 
+function mapEffectiveEnabled(nodes: PromptTreeNode[]): Map<string, boolean> {
+  const result = new Map<string, boolean>()
+  const walk = (list: PromptTreeNode[], parentEnabled: boolean): void => {
+    for (const node of list) {
+      const active = parentEnabled && (isToolRules(node) || node.enabled)
+      result.set(node.id, active)
+      walk(node.children, active)
+    }
+  }
+  walk(nodes, true)
+  return result
+}
+
 function mapNodes(
   nodes: PromptTreeNode[],
   id: string,
@@ -115,6 +140,7 @@ export function PromptTreePage() {
   })
 
   const [draft, setDraft] = useState<PresetDraft | null>(null)
+  const [nodeBudgetDrafts, setNodeBudgetDrafts] = useState<Record<string, string>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [isEditingRoundHistory, setIsEditingRoundHistory] = useState(false)
@@ -126,6 +152,7 @@ export function PromptTreePage() {
 
   const payload = presetQuery.data
   const canonical = useMemo(() => normalizePreset(payload?.preset), [payload])
+  const toolRulesText = payload?.tool_rules_text ?? ''
   const storedSystem = canonical.system
   const storedContext = canonical.context
   const storedHistory = canonical.history
@@ -148,6 +175,7 @@ export function PromptTreePage() {
       queryClient.setQueryData(queryKeys.prompts, savedPayload)
       setSaveError(null)
       setDraft(null)
+      setNodeBudgetDrafts({})
       queryClient.invalidateQueries({ queryKey: ['prompt-preview'] })
     },
     onError: (error) => {
@@ -161,6 +189,27 @@ export function PromptTreePage() {
   })
 
   const isDirty = draft !== null && presetDirty(draft, canonical)
+  const hasAnyBudgetDraft = Object.keys(nodeBudgetDrafts).length > 0
+  const presetValid = presetQuery.isSuccess && payload?.valid === true
+  const storedNodeIds = useMemo(() => {
+    const ids = new Set<string>()
+    const walk = (nodes: ReadonlyArray<{ id?: string; children?: ReadonlyArray<unknown> | null }> | undefined): void => {
+      for (const node of nodes ?? []) {
+        if (node.id) {
+          ids.add(node.id)
+        }
+        walk(node.children as ReadonlyArray<{ id?: string; children?: ReadonlyArray<unknown> | null }> | undefined)
+      }
+    }
+    if (payload?.preset && payload.valid) {
+      walk(payload.preset.system)
+      walk(payload.preset.context)
+      if (payload.preset.history?.id) {
+        ids.add(payload.preset.history.id)
+      }
+    }
+    return ids
+  }, [payload])
 
   function save(): void {
     if (!draft || !presetQuery.isSuccess || saveMutation.isPending) {
@@ -170,13 +219,27 @@ export function PromptTreePage() {
     saveMutation.mutate(toWirePreset(draft, payload?.preset?.preset_id))
   }
 
+  // Background full stats drive per-node character badges automatically; the
+  // explicit preview drawer below stays user-triggered.
+  const statsQuery = useQuery({
+    queryKey: queryKeys.promptPreview(previewWorld || null, '#full'),
+    queryFn: (context) =>
+      api.previewPrompts(previewRequest({ kind: 'full' }, previewWorld || null), context.signal),
+    enabled: presetValid,
+  })
+  const statsData = statsQuery.data
+  const statsById = useMemo(
+    () => new Map((statsData?.node_stats ?? []).map((item) => [item.node_id, item])),
+    [statsData],
+  )
+
   // The inline preview follows the stored preset (node ids live there); while
   // a draft exists its ids match because drafts clone the stored tree.
   const previewQuery = useQuery({
     queryKey: queryKeys.promptPreview(previewWorld || null, previewKey(previewTarget)),
     queryFn: (context) =>
       api.previewPrompts(previewRequest(previewTarget, previewWorld || null), context.signal),
-    enabled: previewTarget.kind !== 'off',
+    enabled: previewTarget.kind !== 'off' && presetValid,
   })
   const previewOpen = previewTarget.kind !== 'off'
   const preview: PromptPreviewResult | undefined = previewQuery.data
@@ -184,12 +247,18 @@ export function PromptTreePage() {
   const systemTree = draft ? draft.system : storedSystem
   const contextTree = draft ? draft.context : storedContext
   const historyNode = draft ? draft.history : storedHistory
+  const systemEnabledMap = useMemo(() => mapEffectiveEnabled(systemTree), [systemTree])
+  const contextEnabledMap = useMemo(() => mapEffectiveEnabled(contextTree), [contextTree])
   const editingNode = editingId
     ? findNode(systemTree, editingId) ?? findNode(contextTree, editingId)
     : null
+  const selectedNode = selectedId
+    ? findNode(systemTree, selectedId) ?? findNode(contextTree, selectedId)
+    : null
+  const canDeleteSelected = selectedNode !== null && !containsToolRules(selectedNode)
 
   const invalidVariables = useMemo(() => {
-    if (!editingNode || editingNode.text === null) {
+    if (!editingNode || isToolRules(editingNode) || editingNode.text === null) {
       return []
     }
     const found: string[] = []
@@ -212,12 +281,30 @@ export function PromptTreePage() {
     () => isValidBudgetInput(historyBudgetText),
     [historyBudgetText],
   )
+  const invalidNodeBudgetNames = useMemo(() => {
+    const names: string[] = []
+    for (const [id, raw] of Object.entries(nodeBudgetDrafts)) {
+      if (isValidBudgetInput(raw)) {
+        continue
+      }
+      const node = findNode(systemTree, id) ?? findNode(contextTree, id)
+      if (node) {
+        names.push(node.name)
+      }
+    }
+    return names
+  }, [nodeBudgetDrafts, systemTree, contextTree])
+  const editingBudgetText = editingNode
+    ? (nodeBudgetDrafts[editingNode.id] ?? (editingNode.budget === null ? '' : String(editingNode.budget)))
+    : ''
+  const editingBudgetValid = editingNode ? isValidBudgetInput(editingBudgetText) : true
 
   const canSave =
     isDirty &&
     !saveMutation.isPending &&
     totalBudgetValid &&
     historyBudgetValid &&
+    invalidNodeBudgetNames.length === 0 &&
     presetQuery.isSuccess
 
   function updateNode(id: string, patch: Partial<PromptTreeNode>): void {
@@ -230,6 +317,19 @@ export function PromptTreePage() {
       system: mapNodes(current.system, id, (node) => ({ ...node, ...patch })),
       context: mapNodes(current.context, id, (node) => ({ ...node, ...patch })),
     })
+  }
+
+  function updateNodeBudget(id: string, raw: string): void {
+    if (!presetQuery.isSuccess || saveMutation.isPending) {
+      return
+    }
+    setNodeBudgetDrafts((prev) => ({ ...prev, [id]: raw }))
+    const trimmed = raw.trim()
+    if (trimmed === '') {
+      updateNode(id, { budget: null })
+    } else if (isValidBudgetInput(trimmed)) {
+      updateNode(id, { budget: Number(trimmed) })
+    }
   }
 
   function updateHistory(patch: Partial<RoundHistoryNode>): void {
@@ -284,19 +384,33 @@ export function PromptTreePage() {
     const draftNow = ensureDraft()
     const target =
       findNode(draftNow.system, targetId) ?? findNode(draftNow.context, targetId)
-    if (target && target.children.length > 0) {
+    if (!target || containsToolRules(target)) {
+      return
+    }
+    if (target.children.length > 0) {
       const ok = window.confirm(`删除分组「${target.name}」会连同其中 ${target.children.length} 个子节点一起删除，确定吗？`)
       if (!ok) {
         return
       }
     }
+    const deletedIds = new Set(collectSubtreeIds(target))
     setDraft({
       ...draftNow,
       system: removeNode(draftNow.system, targetId),
       context: removeNode(draftNow.context, targetId),
     })
+    setNodeBudgetDrafts((prev) => {
+      const next = { ...prev }
+      for (const id of deletedIds) {
+        delete next[id]
+      }
+      return next
+    })
     setSelectedId(null)
-    setEditingId((current) => (current === targetId ? null : current))
+    setEditingId((current) => (current !== null && deletedIds.has(current) ? null : current))
+    setPreviewTarget((current) =>
+      current.kind === 'node' && deletedIds.has(current.id) ? PREVIEW_OFF : current,
+    )
   }
 
   /** A drag move lands in the draft: same parent reorders, new parent re-parents. */
@@ -310,9 +424,29 @@ export function PromptTreePage() {
       return
     }
     const current = ensureDraft()
+    const nextTree = applyMove(adjustMoveIndex, current[section], dragIds, parentId, index)
+    if (nextTree === current[section]) {
+      return
+    }
+    const movingToolRules = dragIds.some((id) => {
+      const node = findNode(current[section], id)
+      return node !== null && containsToolRules(node)
+    })
+    if (movingToolRules && parentId !== null) {
+      const ancestors = ancestorIds(nextTree, parentId)
+      if (ancestors.length > 0) {
+        setNodeBudgetDrafts((prev) => {
+          const next = { ...prev }
+          for (const id of ancestors) {
+            delete next[id]
+          }
+          return next
+        })
+      }
+    }
     setDraft({
       ...current,
-      [section]: applyMove(adjustMoveIndex, current[section], dragIds, parentId, index),
+      [section]: nextTree,
     })
   }
 
@@ -362,13 +496,25 @@ export function PromptTreePage() {
             ))}
           </select>
         </label>
+        {isDirty && statsData ? (
+          <span className="prompt-stale-badge">计数为已保存版本</span>
+        ) : null}
+        {statsQuery.isError ? (
+          <span className="prompt-tree-error">
+            统计加载失败：{errorMessage(statsQuery.error)}
+          </span>
+        ) : null}
         <button
           type="button"
           className="prompt-preview-full"
           onClick={onPreviewFull}
           aria-pressed={previewTarget.kind === 'full'}
-          disabled={!presetQuery.isSuccess}
-          title="按已保存的预设展开完整请求：系统提示、世界快照、本轮历史与当前输入占位"
+          disabled={!presetValid}
+          title={
+            presetValid
+              ? '按已保存的预设展开完整请求：系统提示、世界快照、本轮历史与当前输入占位'
+              : '预设损坏，请先保存修复后再预览'
+          }
         >
           预览完整请求
         </button>
@@ -388,18 +534,52 @@ export function PromptTreePage() {
       <div className="prompt-tree-body">
         {(['system', 'context'] as const).map((section) => {
           const tree = section === 'system' ? systemTree : contextTree
+          const enabledMap = section === 'system' ? systemEnabledMap : contextEnabledMap
+          const contextTruncated = section === 'context' && Boolean(statsData?.context_warning)
+          const sectionSummary = !statsData
+            ? ''
+            : section === 'system'
+              ? `共 ${statsData.system_chars} 字符`
+              : `共 ${statsData.context_chars} 字符${contextTruncated ? ' · 已截断' : ''}`
+          const sectionHasSelected =
+            selectedId !== null && findNode(tree, selectedId) !== null
           return (
             <section key={section} className="prompt-tree-group">
               <header className="prompt-group-head">
                 <h2>{section === 'system' ? '系统提示' : '世界快照'}</h2>
                 <span className="prompt-group-hint">
-                  {section === 'system' ? '静态规则，整轮稳定' : '选配的概念/引用与最近正文'}
+                  {section === 'system' ? '静态规则，默认不限' : '选配的概念/引用与最近正文'}
                 </span>
+                {section === 'context' ? (
+                  <label className="prompt-context-budget">
+                    上限
+                    <input
+                      value={draft?.totalBudget ?? storedTotal}
+                      disabled={loading || loadError !== null || saveMutation.isPending}
+                      onChange={(event) => {
+                        if (!presetQuery.isSuccess || saveMutation.isPending) {
+                          return
+                        }
+                        const base = ensureDraft()
+                        setDraft({ ...base, totalBudget: event.target.value })
+                      }}
+                      placeholder="留空不限"
+                    />
+                  </label>
+                ) : null}
+                {sectionSummary ? (
+                  <span
+                    className={`prompt-group-stat${contextTruncated ? ' truncated' : ''}`}
+                    title="字符数（非 token）"
+                  >
+                    {sectionSummary}
+                  </span>
+                ) : null}
                 <button
                   type="button"
-                  title="预览整组展开结果"
+                  title={presetValid ? '预览整组展开结果' : '预设损坏，请先保存修复后再预览'}
                   onClick={() => onPreviewGroup(section)}
-                  disabled={!tree.length}
+                  disabled={!tree.length || !presetValid}
                 >
                   {previewTarget.kind === 'group' && previewTarget.group === section
                     ? '收起预览'
@@ -422,7 +602,17 @@ export function PromptTreePage() {
                 <button
                   type="button"
                   onClick={removeSelected}
-                  disabled={!selectedId || !presetQuery.isSuccess || saveMutation.isPending}
+                  disabled={
+                    !sectionHasSelected ||
+                    !canDeleteSelected ||
+                    !presetQuery.isSuccess ||
+                    saveMutation.isPending
+                  }
+                  title={
+                    sectionHasSelected && !canDeleteSelected
+                      ? '工具规则节点及包含它的分组不能删除'
+                      : undefined
+                  }
                 >
                   删除所选
                 </button>
@@ -431,16 +621,29 @@ export function PromptTreePage() {
               <div className="prompt-arborist">
                 <Tree<PromptTreeNode>
                   data={tree}
-                  childrenAccessor={(node) => (node.text === null ? node.children : null)}
+                  childrenAccessor={(node) => (isGroup(node) ? node.children : null)}
                   width="100%"
                   height={Math.min(480, Math.max(140, treeHeight(tree)))}
                   indent={18}
                   rowHeight={34}
                   openByDefault
                   disableMultiSelection
-                  disableDrop={({ parentNode, dragNodes }) =>
-                    dragNodes.length === 0 || (parentNode.level >= 0 && parentNode.data.text !== null)
-                  }
+                  disableDrop={({ parentNode, dragNodes }) => {
+                    if (dragNodes.length === 0) {
+                      return true
+                    }
+                    const parentId = parentNode.level >= 0 ? parentNode.data.id : null
+                    if (parentNode.level >= 0 && !isGroup(parentNode.data)) {
+                      return true
+                    }
+                    if (
+                      dragNodes.some((dragNode) => containsToolRules(dragNode.data)) &&
+                      ancestorHasBudget(tree, parentId)
+                    ) {
+                      return true
+                    }
+                    return false
+                  }}
                   onMove={(move) => {
                     onDragMove(section, move.dragIds, move.parentId, move.index)
                   }}
@@ -466,7 +669,18 @@ export function PromptTreePage() {
                         dragHandle={dragHandle}
                         section={section}
                         selectedId={selectedId}
+                        effectiveEnabled={enabledMap.get(raw.id) ?? raw.enabled}
+                        stat={statsById.get(raw.id)}
+                        toolRulesChars={isToolRules(raw) ? toolRulesText.length : undefined}
                         previewing={previewTarget.kind === 'node' && previewTarget.id === raw.id}
+                        previewDisabled={!presetValid || !storedNodeIds.has(raw.id)}
+                        previewDisabledTitle={
+                          !presetValid
+                            ? '预设损坏，请先保存修复后再预览'
+                            : !storedNodeIds.has(raw.id)
+                              ? '保存后可预览此节点'
+                              : undefined
+                        }
                         disabled={!presetQuery.isSuccess || saveMutation.isPending}
                         onOpen={(id) => {
                           setSelectedId(id)
@@ -483,10 +697,9 @@ export function PromptTreePage() {
                           const current = ensureDraft()
                           setDraft({
                             ...current,
-                            [sectionId]: mapNodes(current[sectionId], id, (n) => ({
-                              ...n,
-                              enabled,
-                            })),
+                            [sectionId]: mapNodes(current[sectionId], id, (n) =>
+                              isToolRules(n) ? n : { ...n, enabled },
+                            ),
                           })
                         }}
                       />
@@ -501,12 +714,21 @@ export function PromptTreePage() {
         <section className="prompt-tree-group prompt-history-group">
           <header className="prompt-group-head">
             <h2>本轮历史</h2>
-            <span className="prompt-group-hint">引擎节点，同一剧情轮内已完成交互的原始消息</span>
+            <span className="prompt-group-hint">引擎节点，默认不限</span>
+            {statsData ? (
+              <span className="prompt-group-stat" title="紧凑 JSON 字符数（非 token）">
+                {statsData.history_available
+                  ? statsData.history_enabled
+                    ? `${statsData.history_included}/${statsData.history_completed} 条交互`
+                    : '已禁用'
+                  : '未选世界'}
+              </span>
+            ) : null}
             <button
               type="button"
-              title="预览本轮历史展开结果"
+              title={presetValid ? '预览本轮历史展开结果' : '预设损坏，请先保存修复后再预览'}
               onClick={() => onPreviewGroup('history')}
-              disabled={!presetQuery.isSuccess}
+              disabled={!presetValid}
             >
               {previewTarget.kind === 'group' && previewTarget.group === 'history'
                 ? '收起预览'
@@ -517,6 +739,7 @@ export function PromptTreePage() {
           <div className="prompt-history-list">
             <HistoryRow
               node={historyNode}
+              historyStats={statsData}
               selected={isEditingRoundHistory}
               disabled={!presetQuery.isSuccess || saveMutation.isPending}
               onOpen={() => {
@@ -533,8 +756,32 @@ export function PromptTreePage() {
       {editingNode ? (
         <NodeEditDialog
           node={editingNode}
+          effectiveEnabled={
+            systemEnabledMap.get(editingNode.id) ??
+            contextEnabledMap.get(editingNode.id) ??
+            editingNode.enabled
+          }
+          budgetText={editingBudgetText}
+          budgetValid={editingBudgetValid}
+          stat={statsById.get(editingNode.id)}
+          toolRulesText={toolRulesText}
           previewWorld={previewWorld || null}
           previewActive={previewTarget.kind === 'node' && previewTarget.id === editingNode.id}
+          previewDisabled={!presetValid || !storedNodeIds.has(editingNode.id)}
+          previewDisabledTitle={
+            !presetValid
+              ? '预设损坏，请先保存修复后再预览'
+              : !storedNodeIds.has(editingNode.id)
+                ? '保存后可预览此节点'
+                : undefined
+          }
+          previewError={
+            previewTarget.kind === 'node' &&
+            previewTarget.id === editingNode.id &&
+            previewQuery.isError
+              ? errorMessage(previewQuery.error)
+              : null
+          }
           groupPreviewRunning={
             previewTarget.kind === 'group' || previewTarget.kind === 'full'
           }
@@ -544,6 +791,7 @@ export function PromptTreePage() {
           previewOutdated={isDirty}
           disabled={!presetQuery.isSuccess || saveMutation.isPending}
           onChange={updateEditing}
+          onBudgetChange={(raw) => updateNodeBudget(editingNode.id, raw)}
           onPreviewToggle={() => onPreview(editingNode.id)}
           onClose={() => setEditingId(null)}
         />
@@ -554,6 +802,7 @@ export function PromptTreePage() {
           node={historyNode}
           budgetText={historyBudgetText}
           budgetValid={historyBudgetValid}
+          historyChars={statsData?.history_available ? statsData.history_chars : undefined}
           disabled={!presetQuery.isSuccess || saveMutation.isPending}
           onChange={updateHistory}
           onBudgetChange={updateHistoryBudget}
@@ -608,26 +857,17 @@ export function PromptTreePage() {
           <span className="prompt-saved">已保存</span>
         ) : null}
         {!totalBudgetValid ? (
-          <span className="prompt-tree-error">总预算必须是正整数或留空</span>
+          <span className="prompt-tree-error">世界快照上限必须是正整数或留空</span>
         ) : null}
         {!historyBudgetValid ? (
-          <span className="prompt-tree-error">历史预算必须是正整数或留空</span>
+          <span className="prompt-tree-error">历史上限必须是正整数或留空</span>
         ) : null}
-        <label className="prompt-total-budget">
-          总预算（世界快照组，留空不限）
-          <input
-            value={draft?.totalBudget ?? storedTotal}
-            disabled={loading || loadError !== null || saveMutation.isPending}
-            onChange={(event) => {
-              if (!presetQuery.isSuccess || saveMutation.isPending) {
-                return
-              }
-              const base = ensureDraft()
-              setDraft({ ...base, totalBudget: event.target.value })
-            }}
-            placeholder="留空不限"
-          />
-        </label>
+        {invalidNodeBudgetNames.length > 0 ? (
+          <span className="prompt-tree-error">
+            节点上限必须是正整数或留空（{invalidNodeBudgetNames.join('、')}）
+          </span>
+        ) : null}
+        <span className="prompt-tree-subtitle">计数单位为字符（非 token）</span>
         <button type="button" onClick={save} disabled={!canSave}>
           {saveMutation.isPending ? '保存中…' : '保存'}
         </button>
@@ -635,9 +875,10 @@ export function PromptTreePage() {
           type="button"
           onClick={() => {
             setDraft(null)
+            setNodeBudgetDrafts({})
             setSaveError(null)
           }}
-          disabled={!isDirty}
+          disabled={!isDirty && !hasAnyBudgetDraft}
         >
           放弃改动
         </button>
@@ -649,7 +890,7 @@ export function PromptTreePage() {
 /** A rough pixel height for the virtualized list: rows + group headers. */
 function treeHeight(nodes: PromptTreeNode[]): number {
   function count(list: PromptTreeNode[]): number {
-    return list.reduce((sum, node) => sum + 1 + (node.text === null ? count(node.children) : 0), 0)
+    return list.reduce((sum, node) => sum + 1 + (isGroup(node) ? count(node.children) : 0), 0)
   }
   return count(nodes) * 34 + 8
 }

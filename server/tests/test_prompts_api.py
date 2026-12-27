@@ -111,11 +111,14 @@ def test_get_returns_the_default_without_seeding(client, layout):
     preset = body["preset"]
     assert preset["schema_version"] == 2
     names = [node["name"] for node in preset["system"]]
-    assert names == ["导演人格", "导演规则", "模式规则", "概念规则"]
+    assert names == ["导演人格", "导演规则", "模式规则", "概念规则", "工具规则"]
+    assert preset["system"][-1]["kind"] == "tool_rules"
+    assert body["tool_rules_text"]
     assert [node["name"] for node in preset["context"]] == ["最近正文"]
+    assert preset["total_budget"] is None
     assert preset["history"]["name"] == "本轮历史"
     assert preset["history"]["enabled"] is True
-    assert preset["history"]["budget"] == 16000
+    assert preset["history"]["budget"] is None
     assert "user" not in preset
     assert all("entries" not in node for node in preset["system"])
     # A01: the missing file is NOT seeded by the GET view.
@@ -333,6 +336,8 @@ def test_preview_renders_completed_same_round_history(client, layout):
     assert [m["role"] for m in history_only["messages"]] == ["user", "assistant"]
     assert history_only["system_chars"] == 0
     assert history_only["context_chars"] == 0
+    assert len(history_only["node_stats"]) == 1
+    assert history_only["node_stats"][0]["truncated"] is False
 
 
 def test_preview_group_and_node_selection(client, layout):
@@ -366,6 +371,7 @@ def test_preview_group_and_node_selection(client, layout):
         json={"world_id": identity, "include_node": stored["history"]["id"]},
     ).json()
     assert history_node["messages"] == []
+    assert [item["node_id"] for item in history_node["node_stats"]] == [stored["history"]["id"]]
 
 
 def test_preview_player_variable_is_identifier_only_and_context_truncates(client, layout, tmp_path):
@@ -501,7 +507,64 @@ def test_preview_reports_history_eviction(client, layout):
     assert body["history_completed"] == 2
     assert body["history_included"] == 1
     assert body["history_evicted"] == 1
+    history_id = preset["history"]["id"]
+    history_stat = next(item for item in body["node_stats"] if item["node_id"] == history_id)
+    assert history_stat["truncated"] is True
     notes = [m for m in body["messages"] if "<engine_history_note>" in m.get("content", "")]
     assert len(notes) == 1
     assert "1 条" in notes[0]["content"]
     assert "plot/round-01/director.jsonl" in notes[0]["content"]
+
+
+def test_preview_tool_rules_node_renders_once_and_follows_position(client, layout):
+    identity, _info = _world(layout)
+    preset = client.get("/api/prompts").json()["preset"]
+    rules_node = preset["system"].pop()
+    preset["system"].insert(0, rules_node)
+    saved = client.put("/api/prompts", json=preset).json()["preset"]
+
+    full = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    system_text = full["messages"][0]["content"]
+    rules_text = client.get("/api/prompts").json()["tool_rules_text"]
+    assert system_text.startswith(rules_text)
+    assert system_text.count(rules_text) == 1
+
+    single = client.post(
+        "/api/prompts/preview",
+        json={"world_id": identity, "include_node": saved["system"][0]["id"]},
+    ).json()
+    assert single["messages"][0]["content"] == rules_text
+    assert single["node_stats"][0]["chars"] == len(rules_text)
+    assert single["node_stats"][0]["truncated"] is False
+
+
+def test_preview_node_stats_marks_truncated_nodes(client, layout):
+    from server.llm.preset import PresetNode
+
+    identity, _info = _world(layout)
+    preset = default_preset().model_copy(deep=True)
+    preset.context.append(PresetNode(name="超长", text="甲" * 100, budget=20))
+    saved = client.put("/api/prompts", json=json.loads(preset.model_dump_json())).json()["preset"]
+    node_id = saved["context"][-1]["id"]
+
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    stats = {item["node_id"]: item for item in body["node_stats"]}
+    assert stats[node_id]["truncated"] is True
+    assert stats[node_id]["chars"] <= 20
+
+
+def test_put_rejects_invalid_tool_rules_and_disabled_history_has_no_stat(client, layout):
+    identity, _info = _world(layout)
+    base = client.get("/api/prompts").json()["preset"]
+
+    in_context = json.loads(json.dumps(base))
+    in_context["context"].append(
+        {"id": "ctx-rules", "name": "规则", "kind": "tool_rules", "enabled": True, "text": ""}
+    )
+    assert client.put("/api/prompts", json=in_context).status_code == 422
+
+    disabled_history = json.loads(json.dumps(base))
+    disabled_history["history"]["enabled"] = False
+    client.put("/api/prompts", json=disabled_history)
+    body = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    assert all(item["node_id"] != disabled_history["history"]["id"] for item in body["node_stats"])

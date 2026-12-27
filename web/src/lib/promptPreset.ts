@@ -1,8 +1,28 @@
 import type { PromptPresetPayload, PromptPresetUpdate } from '../api/client'
-import type { PromptTreeNode, RoundHistoryNode } from './promptTree.ts'
+import { hasToolRules, isToolRules, type PromptTreeNode, type RoundHistoryNode } from './promptTree.ts'
 
 export const DEFAULT_HISTORY_NAME = '本轮历史'
-export const DEFAULT_HISTORY_BUDGET = 16000
+export const DEFAULT_HISTORY_BUDGET: number | null = null
+export const DEFAULT_TOOL_RULES_NAME = '工具规则'
+export const SYNTHETIC_TOOL_RULES_ID = 'tool-rules-default'
+
+function syntheticToolRulesId(used: Set<string>): string {
+  if (!used.has(SYNTHETIC_TOOL_RULES_ID)) {
+    return SYNTHETIC_TOOL_RULES_ID
+  }
+  let index = 1
+  while (used.has(`${SYNTHETIC_TOOL_RULES_ID}-${index}`)) {
+    index += 1
+  }
+  return `${SYNTHETIC_TOOL_RULES_ID}-${index}`
+}
+
+function collectAllIds(nodes: PromptTreeNode[], out: Set<string>): void {
+  for (const node of nodes) {
+    out.add(node.id)
+    collectAllIds(node.children, out)
+  }
+}
 
 export type PresetDraft = {
   system: PromptTreeNode[]
@@ -30,6 +50,7 @@ export function newNodeId(): string {
 type WireNode = {
   id?: string
   name: string
+  kind?: 'node' | 'tool_rules'
   enabled: boolean
   text?: string | null
   children?: WireNode[] | null
@@ -37,14 +58,18 @@ type WireNode = {
 }
 
 function fromWire(nodes: WireNode[] | null | undefined): PromptTreeNode[] {
-  return (nodes ?? []).map((node) => ({
-    id: node.id ?? newNodeId(),
-    name: node.name,
-    enabled: node.enabled,
-    text: node.text ?? null,
-    children: fromWire(node.children),
-    budget: node.budget ?? null,
-  }))
+  return (nodes ?? []).map((node) => {
+    const kind = node.kind ?? 'node'
+    return {
+      id: node.id ?? newNodeId(),
+      name: node.name,
+      kind,
+      enabled: kind === 'tool_rules' ? true : node.enabled,
+      text: kind === 'tool_rules' ? '' : (node.text ?? null),
+      children: kind === 'tool_rules' ? [] : fromWire(node.children),
+      budget: kind === 'tool_rules' ? null : (node.budget ?? null),
+    }
+  })
 }
 
 function fromWireHistory(history: WirePreset['history'] | undefined): RoundHistoryNode {
@@ -63,12 +88,28 @@ function cloneNodes(nodes: PromptTreeNode[]): PromptTreeNode[] {
 
 export function normalizePreset(preset: WirePreset | null | undefined): PresetDraft {
   const history = fromWireHistory(preset?.history)
+  const system = fromWire(preset?.system)
+  const context = fromWire(preset?.context)
+  if (!hasToolRules(system)) {
+    const used = new Set<string>([history.id])
+    collectAllIds(system, used)
+    collectAllIds(context, used)
+    system.push({
+      id: syntheticToolRulesId(used),
+      name: DEFAULT_TOOL_RULES_NAME,
+      kind: 'tool_rules',
+      enabled: true,
+      text: '',
+      children: [],
+      budget: null,
+    })
+  }
   return {
-    system: fromWire(preset?.system),
-    context: fromWire(preset?.context),
+    system,
+    context,
     history,
     historyBudget: history.budget === null ? '' : String(history.budget),
-    totalBudget: preset ? String(preset.total_budget ?? '') : '16000',
+    totalBudget: preset ? String(preset.total_budget ?? '') : '',
   }
 }
 
@@ -86,10 +127,20 @@ export function toWirePresetNodes(
   nodes: PromptTreeNode[],
 ): NonNullable<PromptPresetUpdate['system']> {
   return nodes.map((node) => {
+    if (isToolRules(node)) {
+      return {
+        id: node.id,
+        name: node.name,
+        kind: 'tool_rules',
+        enabled: true,
+        text: '',
+      }
+    }
     const isGroupRow = node.children.length > 0 || node.text === null
     return {
       id: node.id,
       name: node.name,
+      kind: 'node',
       enabled: node.enabled,
       text: isGroupRow ? null : node.text,
       children: isGroupRow ? toWirePresetNodes(node.children) : undefined,

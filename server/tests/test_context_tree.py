@@ -1352,7 +1352,7 @@ def test_round_history_config_is_frozen_on_the_user_event(layout, tmp_path):
         wait_until_idle(client, world["id"])
         user = next(event for event in ev.read_events(path, 1) if ev.event_type(event) == ev.USER)
         assert user["history_enabled"] is True
-        assert user["history_budget"] == 16000
+        assert user["history_budget"] is None
         assert user["preset_id"] == original["preset"]["preset_id"]
         assert user["preset_hash"] == original_hash
 
@@ -1364,7 +1364,7 @@ def test_round_history_config_is_frozen_on_the_user_event(layout, tmp_path):
         wait_until_idle(client, world["id"])
         users = [event for event in ev.read_events(path, 1) if ev.event_type(event) == ev.USER]
         assert users[-1]["history_enabled"] is True
-        assert users[-1]["history_budget"] == 16000
+        assert users[-1]["history_budget"] is None
         assert users[-1]["preset_id"] == original["preset"]["preset_id"]
         assert users[-1]["preset_hash"] == original_hash
 

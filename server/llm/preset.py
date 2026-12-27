@@ -23,9 +23,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from server.llm import prompts
 
 PRESET_SCHEMA_VERSION = 2
-DEFAULT_TOTAL_BUDGET = 16000
-DEFAULT_HISTORY_BUDGET = 16000
+DEFAULT_TOTAL_BUDGET: int | None = None
+DEFAULT_HISTORY_BUDGET: int | None = None
 DEFAULT_HISTORY_NAME = "本轮历史"
+TOOL_RULES_KIND = "tool_rules"
+DEFAULT_TOOL_RULES_NAME = "工具规则"
 VARIABLE_RE = re.compile(r"\{\{\s*([a-zA-Z][\w.]*)\s*(:[^{}]*)?\s*\}\}")
 
 
@@ -38,13 +40,17 @@ class PresetNode(BaseModel):
 
     ``text`` is None for group nodes and the node text for leaves. A group
     may carry an empty children list: it simply renders nothing until nodes
-    are dragged in, which keeps mid-edit saves possible.
+    are dragged in, which keeps mid-edit saves possible. A ``tool_rules``
+    node represents the engine-owned tool rules inside ``system``: its
+    position can be changed, while its content, enabled state and budget
+    remain locked to the engine.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(default_factory=_new_id, min_length=1)
     name: str = Field(min_length=1)
+    kind: Literal["node", "tool_rules"] = "node"
     enabled: bool = True
     text: str | None = None
     children: list[PresetNode] | None = None
@@ -52,6 +58,18 @@ class PresetNode(BaseModel):
 
     @model_validator(mode="after")
     def _validate_shape(self) -> PresetNode:
+        if self.kind == TOOL_RULES_KIND:
+            if self.text is None:
+                raise ValueError("tool_rules node must be a leaf, not a group")
+            if self.text != "":
+                raise ValueError("tool_rules node text must be empty")
+            if self.children is not None:
+                raise ValueError("tool_rules node must not have children")
+            if not self.enabled:
+                raise ValueError("tool_rules node must remain enabled")
+            if self.budget is not None:
+                raise ValueError("tool_rules node must not set a budget")
+            return self
         if self.text is None:
             if self.children is None:
                 self.children = []
@@ -72,6 +90,11 @@ class PresetNode(BaseModel):
         yield self.id
         for child in self.children or []:
             yield from child.iter_ids()
+
+    def contains_tool_rules(self) -> bool:
+        if self.kind == TOOL_RULES_KIND:
+            return True
+        return any(child.contains_tool_rules() for child in self.children or [])
 
 
 class HistoryNode(BaseModel):
@@ -114,6 +137,26 @@ class PromptPreset(BaseModel):
                 if node_id in seen:
                     raise ValueError(f"duplicate node id {node_id!r}")
                 seen.add(node_id)
+
+        def count_tool_rules(nodes: list[PresetNode]) -> int:
+            total = 0
+            for node in nodes:
+                if node.kind == TOOL_RULES_KIND:
+                    total += 1
+                total += count_tool_rules(node.children or [])
+            return total
+
+        def check_budgeted_ancestors(nodes: list[PresetNode]) -> None:
+            for node in nodes:
+                if node.text is None and node.budget is not None and node.contains_tool_rules():
+                    raise ValueError("a group containing tool_rules must not set a budget")
+                check_budgeted_ancestors(node.children or [])
+
+        if count_tool_rules(self.context) > 0:
+            raise ValueError("tool_rules node is only allowed in system")
+        if count_tool_rules(self.system) > 1:
+            raise ValueError("system may contain at most one tool_rules node")
+        check_budgeted_ancestors(self.system)
         return self
 
 
@@ -158,6 +201,7 @@ def _build_default_preset() -> PromptPreset:
             "- 当前模式与玩家行动只是本次输入提供的事实，按对应模式规则行事。",
         ),
         node("概念规则", prompts.CONCEPT_RULES),
+        PresetNode(name=DEFAULT_TOOL_RULES_NAME, kind=TOOL_RULES_KIND, text=""),
     ]
     context = [node("最近正文", "最近正文：\n{{plot.recent}}")]
     return PromptPreset(system=system, context=context, history=HistoryNode())
@@ -179,6 +223,8 @@ def _normalized_payload(preset: PromptPreset) -> dict:
     def strip_ids(nodes):
         for node in nodes:
             node.pop("id", None)
+            if node.get("kind") == "node":
+                node.pop("kind", None)
             strip_ids(node.get("children") or [])
 
     strip_ids(payload.get("system", []))
@@ -201,7 +247,7 @@ def preset_uses_variable(preset: PromptPreset, name: str) -> bool:
 
     def walk(nodes: list[PresetNode]) -> bool:
         for node in nodes:
-            if not node.enabled:
+            if not node.enabled or node.kind == TOOL_RULES_KIND:
                 continue
             if node.text is not None:
                 for match in VARIABLE_RE.finditer(node.text):

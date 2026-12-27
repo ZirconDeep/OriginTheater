@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from server.llm import prompts
-from server.llm.preset import VARIABLE_RE, PresetNode, PromptPreset
+from server.llm.preset import TOOL_RULES_KIND, VARIABLE_RE, PresetNode, PromptPreset
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,7 @@ class NodeStats:
     name: str
     chars: int
     text: str = ""
+    truncated: bool = False
 
 
 @dataclass
@@ -187,49 +188,76 @@ def _render_node(
     stats: list[NodeStats],
     inherited_budget: int | None = None,
     used: int = 0,
+    *,
+    bound_by_total: bool = False,
+    total_hit: list[bool] | None = None,
 ) -> str:
     """Render one subtree; pre-order, groups produce no text of their own.
 
     ``inherited_budget`` is the tighter of the ancestors' budgets and the
     total budget; ``used`` counts output already produced by earlier siblings
-    inside the same bound, so packing sources (chat.recent) load within what
-    actually remains and their "newest first, whole entries" algorithm
-    survives outer bounds.
+    inside the same bound, so packing sources (chat.recent, plot.recent) load
+    within what actually remains and their "newest first, whole entries"
+    algorithm survives outer bounds.
     """
     if not node.enabled:
         return ""
     effective = inherited_budget
     if effective is not None:
         effective = max(effective - used, 0)
+    if node.kind == TOOL_RULES_KIND:
+        text = tool_rules_text()
+        stats.append(NodeStats(node.id, node.name, len(text), text, truncated=False))
+        return text
     if node.text is None:
         if effective is None:
             local_budget = node.budget
+            child_bound_by_total = False
         elif node.budget is None:
             local_budget = effective
+            child_bound_by_total = bound_by_total
         else:
             local_budget = min(node.budget, effective)
+            child_bound_by_total = bound_by_total and effective < node.budget
         child_used = 0
         parts: list[str] = []
         for child in node.children or []:
-            part = _render_node(child, source, diagnostics, stats, local_budget, child_used)
+            part = _render_node(
+                child,
+                source,
+                diagnostics,
+                stats,
+                local_budget,
+                child_used,
+                bound_by_total=child_bound_by_total,
+                total_hit=total_hit,
+            )
             if part:
                 child_used += len(part) + 2  # the join separator
                 parts.append(part)
         rendered = "\n\n".join(part for part in parts if part)
+        truncated = False
         if node.budget is not None and len(rendered) > node.budget:
             rendered = _truncate(rendered, node.budget)
-        stats.append(NodeStats(node.id, node.name, len(rendered), rendered))
+            truncated = True
+        stats.append(NodeStats(node.id, node.name, len(rendered), rendered, truncated=truncated))
         return rendered
     if effective is None:
         leaf_budget = node.budget
+        leaf_bound_by_total = False
     elif node.budget is None:
         leaf_budget = effective
+        leaf_bound_by_total = bound_by_total
     else:
         leaf_budget = min(node.budget, effective)
-    text = _resolve_text(node, source, diagnostics, leaf_budget)
+        leaf_bound_by_total = bound_by_total and effective < node.budget
+    text, truncated = _resolve_text(node, source, diagnostics, leaf_budget)
+    if truncated and leaf_bound_by_total and total_hit is not None:
+        total_hit[0] = True
     if node.budget is not None and len(text) > node.budget:
         text = _truncate(text, node.budget)
-    stats.append(NodeStats(node.id, node.name, len(text), text))
+        truncated = True
+    stats.append(NodeStats(node.id, node.name, len(text), text, truncated=truncated))
     return text
 
 
@@ -238,8 +266,8 @@ def _resolve_text(
     source: DataSource,
     diagnostics: list[Diagnostic],
     budget: int | None = None,
-) -> str:
-    """Resolve the node text; ``budget`` feeds sources that pack (chat.recent).
+) -> tuple[str, bool]:
+    """Resolve the node text; returns ``(text, truncated_by_source_budget)``.
 
     Packing sources keep their own "newest first, whole entries" algorithm —
     the budget only bounds how much they load (PT-D5).
@@ -247,6 +275,7 @@ def _resolve_text(
     template = node.text or ""
     resolved_parts: list[str] = []
     chat_slot: int | None = None
+    truncated = False
     cursor = 0
     for match in VARIABLE_RE.finditer(template):
         if match.start() > cursor:
@@ -267,24 +296,50 @@ def _resolve_text(
     if cursor < len(template):
         resolved_parts.append(template[cursor:])
     if chat_slot is not None:
+        full_chat = _chat_recent_text(source)
         if not source.conversation or budget is None:
-            resolved_parts[chat_slot] = _chat_recent_text(source)
+            resolved_parts[chat_slot] = full_chat
         else:
             available = max(budget - sum(len(part) for part in resolved_parts), 0)
-            resolved_parts[chat_slot] = prompts.conversation_section(source.conversation, available)
-    return "".join(resolved_parts)
+            packed = prompts.conversation_section(source.conversation, available)
+            resolved_parts[chat_slot] = packed
+            truncated = packed != full_chat
+    return "".join(resolved_parts), truncated
 
 
-def _tool_tail() -> str:
-    """The system-owned tool-rules tail of the system message."""
+def tool_rules_text() -> str:
+    """The engine-owned tool rules and output instructions text."""
     return (
         prompts.TOOL_RULES + "\n\n输出方式：需要行动时直接调用提供的工具，不要用文字模拟工具调用。"
     )
 
 
-def system_message(body: str) -> dict:
-    """The system message: rendered static rules plus the fixed tool tail."""
-    content = f"{body}\n\n{_tool_tail()}" if body else _tool_tail()
+def _tool_tail() -> str:
+    """Backward-compatible alias for :func:`tool_rules_text`."""
+    return tool_rules_text()
+
+
+def has_rendered_tool_rules(nodes: Sequence[PresetNode], stats: Sequence[NodeStats]) -> bool:
+    """Whether an active ``tool_rules`` node in ``nodes`` was rendered into ``stats``."""
+    rendered_ids = {stat.node_id for stat in stats}
+
+    def walk(items: Sequence[PresetNode]) -> bool:
+        for node in items:
+            if node.kind == TOOL_RULES_KIND and node.id in rendered_ids:
+                return True
+            if walk(node.children or []):
+                return True
+        return False
+
+    return walk(nodes)
+
+
+def system_message(body: str, *, include_tool_tail: bool = True) -> dict:
+    """The system message: rendered static rules plus tool rules if not placed inline."""
+    if not include_tool_tail:
+        return {"role": "system", "content": body}
+    tail = tool_rules_text()
+    content = f"{body}\n\n{tail}" if body else tail
     return {"role": "system", "content": content}
 
 
@@ -306,13 +361,23 @@ def render_nodes(
     stats: list[NodeStats] = []
     parts: list[str] = []
     used = 0
+    total_hit = [False]
     for node in nodes:
-        part = _render_node(node, source, diagnostics, stats, total_budget, used)
+        part = _render_node(
+            node,
+            source,
+            diagnostics,
+            stats,
+            total_budget,
+            used,
+            bound_by_total=total_budget is not None,
+            total_hit=total_hit,
+        )
         if part:
             used += len(part) + 2
             parts.append(part)
     body = "\n\n".join(parts)
-    truncated = False
+    truncated = total_hit[0]
     if total_budget is not None and len(body) > total_budget:
         body = _truncate(body, total_budget)
         truncated = True
@@ -322,7 +387,10 @@ def render_nodes(
 def expand(preset: PromptPreset, *, source: DataSource) -> Expansion:
     """Expand the preset into the static prefix: system + optional context."""
     system_rules_text, diagnostics, stats, _ = render_nodes(preset.system, source)
-    system_content = system_message(system_rules_text)["content"]
+    include_tool_tail = not has_rendered_tool_rules(preset.system, stats)
+    system_content = system_message(system_rules_text, include_tool_tail=include_tool_tail)[
+        "content"
+    ]
     context_content, context_diags, context_stats, context_truncated = render_nodes(
         preset.context, source, total_budget=preset.total_budget
     )

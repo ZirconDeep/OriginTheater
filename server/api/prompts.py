@@ -53,12 +53,14 @@ class PromptNodeStatModel(BaseModel):
     name: str
     chars: int
     text: str = ""
+    truncated: bool = False
 
 
 class PromptPresetResponse(BaseModel):
     valid: bool
     error: str | None = None
     preset: PromptPreset | None = None
+    tool_rules_text: str = ""
 
 
 class PromptPreviewRequest(BaseModel):
@@ -109,15 +111,20 @@ async def get_prompts(request: Request) -> PromptPresetResponse:
     instead of an empty tree.
     """
     inspection = store.inspect_preset(layout_of(request))
+    rules_text = prompt_tree.tool_rules_text()
     if inspection.preset is None:
         if inspection.usable:
             # A fresh data root: the default view, not an error state.
-            return PromptPresetResponse(valid=True, preset=default_preset())
+            return PromptPresetResponse(
+                valid=True, preset=default_preset(), tool_rules_text=rules_text
+            )
         error = _inspection_error(inspection)
         # Damaged: still return the built-in default as the preset so the
         # editor repairs on top of the default content, not an empty tree.
-        return PromptPresetResponse(valid=False, error=error, preset=default_preset())
-    return PromptPresetResponse(valid=True, preset=inspection.preset)
+        return PromptPresetResponse(
+            valid=False, error=error, preset=default_preset(), tool_rules_text=rules_text
+        )
+    return PromptPresetResponse(valid=True, preset=inspection.preset, tool_rules_text=rules_text)
 
 
 @router.put(
@@ -133,7 +140,9 @@ async def put_prompts(request: Request, payload: PromptPreset) -> PromptPresetRe
             "Preset could not be saved",
             details={"fields": [{"field": name, "message": "invalid"} for name in exc.fields]},
         ) from None
-    return PromptPresetResponse(valid=True, preset=saved)
+    return PromptPresetResponse(
+        valid=True, preset=saved, tool_rules_text=prompt_tree.tool_rules_text()
+    )
 
 
 def prompt_tree_find(nodes, node_id):
@@ -223,7 +232,8 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
         body, diags, node_stats, _ = prompt_tree.render_nodes(node_list, source)
         diagnostics.extend(diags)
         stats.extend(node_stats)
-        content = prompt_tree.system_message(body)["content"]
+        include_tool_tail = not prompt_tree.has_rendered_tool_rules(node_list, node_stats)
+        content = prompt_tree.system_message(body, include_tool_tail=include_tool_tail)["content"]
         messages.append({"role": "system", "content": content})
         system_chars = len(content)
         system_warning = len(content) > prompt_tree.SYSTEM_WARN_CHARS
@@ -244,6 +254,15 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
     def _history() -> None:
         if preset.history.enabled:
             messages.extend(selection.messages)
+            stats.append(
+                prompt_tree.NodeStats(
+                    preset.history.id,
+                    preset.history.name,
+                    selection.chars,
+                    "",
+                    truncated=selection.evicted > 0,
+                )
+            )
 
     if payload.include_group == "system":
         _system(preset.system)
@@ -285,7 +304,7 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
                 if message is not None:
                     messages.append(message)
                 context_chars = len(target_stat.text)
-                context_warning = False
+                context_warning = target_stat.truncated
         elif payload.include_node == preset.history.id:
             _history()
         else:
@@ -294,10 +313,6 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
         _system(preset.system)
         _context(preset.context)
         _history()
-        if preset.history.enabled:
-            stats.append(
-                prompt_tree.NodeStats(preset.history.id, preset.history.name, selection.chars, "")
-            )
         # The current input tail placeholder, built by the same renderer the
         # live request uses; match immersive single-action semantics too.
         if mode == "immersive":
@@ -373,6 +388,7 @@ async def preview_prompts(request: Request, payload: PromptPreviewRequest) -> Pr
                 # Inline texts only matter for the per-node view; the whole
                 # preset already carries them inside the messages.
                 text=s.text if payload.include_node else "",
+                truncated=s.truncated,
             )
             for s in stats
         ],

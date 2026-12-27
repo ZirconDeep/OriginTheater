@@ -18,11 +18,13 @@ const payload = {
     system: [
       {
         name: 'group',
+        kind: 'node' as const,
         enabled: true,
         text: null,
         children: [
           {
             name: 'leaf',
+            kind: 'node' as const,
             enabled: true,
             text: 'hello',
           },
@@ -32,6 +34,7 @@ const payload = {
     context: [
       {
         name: '最近正文',
+        kind: 'node' as const,
         enabled: true,
         text: '{{plot.recent}}',
       },
@@ -92,7 +95,7 @@ test('wire preset is schema v2 with context and an unlimited history budget pres
   assert.equal('user' in wire, false)
 })
 
-test('a missing history node falls back to the default engine node', () => {
+test('a missing history node falls back to the unlimited default engine node', () => {
   const canonical = normalizePreset({
     schema_version: 2,
     total_budget: null,
@@ -101,9 +104,65 @@ test('a missing history node falls back to the default engine node', () => {
   } as never)
   assert.equal(canonical.history.name, '本轮历史')
   assert.equal(canonical.history.enabled, true)
-  assert.equal(canonical.history.budget, 16000)
+  assert.equal(canonical.history.budget, null)
+  assert.equal(canonical.historyBudget, '')
   assert.equal(typeof canonical.history.id, 'string')
   assert.equal(canonical.totalBudget, '')
+  assert.equal(canonical.system.length, 1)
+  assert.equal(canonical.system[0].kind, 'tool_rules')
+})
+
+test('a missing preset normalizes to unlimited defaults and a stable tool_rules node', () => {
+  const first = normalizePreset(null)
+  const second = normalizePreset(null)
+  assert.equal(first.totalBudget, '')
+  assert.equal(first.historyBudget, '')
+  assert.equal(first.history.budget, null)
+  assert.equal(first.system.length, 1)
+  assert.equal(first.system[0].kind, 'tool_rules')
+  assert.equal(first.system[0].id, second.system[0].id)
+  const wire = toWirePreset(first)
+  assert.equal(wire.system?.[0]?.kind, 'tool_rules')
+  assert.equal(wire.system?.[0]?.enabled, true)
+  assert.equal(wire.system?.[0]?.text, '')
+  assert.equal(wire.total_budget, null)
+  assert.equal(wire.history?.budget, null)
+})
+
+test('nested tool_rules is not duplicated and tampered fields are normalized', () => {
+  const canonical = normalizePreset({
+    schema_version: 2,
+    total_budget: null,
+    system: [
+      {
+        id: 'grp-1',
+        name: '分组',
+        kind: 'node',
+        enabled: true,
+        text: null,
+        children: [
+          {
+            id: 'rules-1',
+            name: '工具规则',
+            kind: 'tool_rules',
+            enabled: false,
+            text: 'fake',
+            children: [],
+            budget: 10,
+          },
+        ],
+      },
+    ],
+    context: [],
+    history: { id: 'h-1', name: '本轮历史', enabled: true, budget: null },
+  })
+  assert.equal(canonical.system.length, 1)
+  const rules = canonical.system[0].children[0]
+  assert.equal(rules.id, 'rules-1')
+  assert.equal(rules.enabled, true)
+  assert.equal(rules.text, '')
+  assert.deepEqual(rules.children, [])
+  assert.equal(rules.budget, null)
 })
 
 test('dirty comparison ignores an unchanged clone and catches edits in every section', () => {

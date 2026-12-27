@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { applyMove, findNode, removeNode, type PromptTreeNode } from './promptTree.ts'
+import {
+  ancestorHasBudget,
+  ancestorIds,
+  applyMove,
+  collectSubtreeIds,
+  findNode,
+  removeNode,
+  type PromptTreeNode,
+} from './promptTree.ts'
 
 function leaf(id: string, text = ''): PromptTreeNode {
   return { id, name: id, enabled: true, text, children: [], budget: null }
@@ -154,4 +162,44 @@ test('applyMove refuses to drop a node inside a text leaf', () => {
   const moved = move(tree, ['b'], 'a', 0)
   assert.equal(moved, tree)
   assert.equal(moved[0].children.length, 0)
+})
+
+test('applyMove allows reordering tool_rules but refuses budgeted ancestors and dropping inside it', () => {
+  const rules: PromptTreeNode = {
+    id: 'rules',
+    name: '工具规则',
+    kind: 'tool_rules',
+    enabled: true,
+    text: '',
+    children: [],
+    budget: null,
+  }
+  const budgeted: PromptTreeNode = { ...group('budgeted', []), budget: 100 }
+  const tree = [leaf('a'), budgeted, rules]
+  assert.deepEqual(
+    move(tree, ['rules'], null, 0).map((n) => n.id),
+    ['rules', 'a', 'budgeted'],
+  )
+  assert.equal(move(tree, ['rules'], 'budgeted', 0), tree)
+  assert.equal(move(tree, ['a'], 'rules', 0), tree)
+})
+
+test('applyMove refuses moving tool_rules under a budgeted grandparent or moving a group containing it', () => {
+  const rules: PromptTreeNode = {
+    id: 'rules',
+    name: '工具规则',
+    kind: 'tool_rules',
+    enabled: true,
+    text: '',
+    children: [],
+    budget: null,
+  }
+  const inner = group('inner', [])
+  const grandparent: PromptTreeNode = { ...group('grand', [inner]), budget: 200 }
+  const holder = group('holder', [rules])
+  const tree = [grandparent, holder]
+  assert.equal(ancestorHasBudget(tree, 'inner'), true)
+  assert.deepEqual(ancestorIds(tree, 'inner'), ['grand', 'inner'])
+  assert.deepEqual(collectSubtreeIds(holder), ['holder', 'rules'])
+  assert.equal(move(tree, ['holder'], 'inner', 0), tree)
 })
