@@ -123,19 +123,39 @@ def test_traversal_and_hidden_segments_are_refused_inside_a_grant(tmp_path: Path
     assert files.tool_read(world, str(notes / ".." / "outside.md"), (notes,))[0] is None
 
 
-def test_an_external_listing_is_one_level_and_skips_hidden(tmp_path: Path):
+def test_an_external_listing_recurses_by_default_respects_depth_and_skips_hidden(tmp_path: Path):
     world = _world(tmp_path)
     notes = _notes(tmp_path)
     (notes / ".hidden").write_text("x", encoding="utf-8")
+    (notes / ".hidden_dir").mkdir()
+    (notes / ".hidden_dir" / "secret.md").write_text("x", encoding="utf-8")
 
     entries, error = files.tool_list(world, str(notes), (notes,))
 
     assert error is None
-    assert entries == ("nested/", "ref.md")
+    assert entries == ("nested/", "  deep.md", "ref.md")
+    assert files.tool_list(world, str(notes), (notes,), depth=1) == (
+        ("nested/（1 项）", "ref.md"),
+        None,
+    )
     assert files.tool_list(world, str(notes), ()) == (
         (),
         "outside the world: no external directory is granted yet",
     )
+
+
+def test_an_external_plot_directory_is_not_collapsed(tmp_path: Path):
+    world = _world(tmp_path)
+    notes = _notes(tmp_path)
+    (notes / "plot" / "round-01").mkdir(parents=True)
+    (notes / "plot" / "round-01" / "note.md").write_text("外部剧情笔记", encoding="utf-8")
+
+    entries, error = files.tool_list(world, str(notes), (notes,))
+
+    assert error is None
+    assert "plot/" in entries
+    assert "  round-01/" in entries
+    assert "    note.md" in entries
 
 
 def test_a_world_path_is_unaffected_by_grants(tmp_path: Path):

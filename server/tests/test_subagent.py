@@ -180,12 +180,29 @@ def test_the_helper_s_calls_go_back_as_they_came_and_are_answered_in_place(
     assert [message["role"] for message in second[2:]] == ["assistant", "tool"]
     assert second[2]["content"] == "先看目录。"
     assert second[2]["tool_calls"][0]["id"] == second[3]["tool_call_id"] == "s1"
-    assert second[3]["content"] == "characters/\nindex.md\nplot/\nworld.json"
+    assert second[3]["content"] == (
+        "characters/\n"
+        "  player.md — 玩家角色 [Character] · 由玩家扮演\n"
+        "index.md — 雾港 [Index]\n"
+        "plot/（1 项）\n"
+        "world.json"
+    )
     # The line window it asked for: the file's second line, and only that.
     assert [message["role"] for message in third[2:]] == ["assistant", "tool", "assistant", "tool"]
     assert third[4]["content"] is None
     assert third[4]["tool_calls"][0]["id"] == third[5]["tool_call_id"] == "s2"
     assert third[5]["content"] == "type: Character\n（共 7 行，已读到第 2 行；用 offset=3 继续读）"
+
+
+def test_the_helper_forwards_list_depth(client_for, loaded, tmp_path, monkeypatch):
+    list_one = native_reply([("s1", "list", {"path": ".", "depth": 1})], "只看顶层。")
+    model, client, world = scene(client_for, loaded, tmp_path, monkeypatch, list_one, CONCLUSION)
+
+    generate(client, loaded, world)
+
+    assert model.calls[1][3]["content"] == (
+        "characters/（1 项）\nindex.md — 雾港 [Index]\nplot/（1 项）\nworld.json"
+    )
 
 
 def test_the_log_names_each_step_and_its_tools_but_not_what_was_read(

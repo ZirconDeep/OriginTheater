@@ -32,7 +32,7 @@ app     → plugins（装配：create_app(plugins=…)，缺省发现内置包�
 | 动作 | `host.action(name, handler, button=…, tool=…, exposed=…)`；`handler` 是协程，收一个 `ctx`，返回文字或 `host.ActionResult(text, media, data)` | 按钮 → HTTP（`data` 原样透传）；工具 → 生成循环；供调用 → 另一个插件 |
 | 媒体 | `ctx.media.put(data, ext, fingerprint=…)`、`ctx.media.reuse(fingerprint, ext)`、`ctx.media.put_meta(dict)`、`ctx.media.get_meta()` | `data/media/<世界 id>/<交互 id>/<插件 id>-<指纹>.<扩展名>` 与旁路 `<插件 id>-meta.json` |
 | 调模型 | `ctx.model()` → `ModelClient` | 插件设置里 `model` 字段所选的提供商配置，留空则用当前启用的。「必填」指 `host.settings(required_settings=…)`：插件这样声明就没有回退（字段不再有单独的 `required` 标志）。没有任何启用的配置时按「没有配置」处理：按钮路径点名设置项；设置留空时才会走到处理函数里才发现，工具与调用路径上留的是一个类名。沿用作者给配置设的超时，不重试，共用应用的连接池 |
-| 只读世界 | `ctx.read(path, offset=, limit=, char_offset=, max_chars=)`、`ctx.list(path)` | 世界层的工具读取与目录列举，含作者授权的外部目录；`read` 的分页窗口与默认值同 [D35](/decisions/key-decisions.md)。两者是同步的磁盘读取：可能慢的时候（外部目录、很大的目录）由插件放进线程（`asyncio.to_thread`），引擎对自己的读与列就是这么做的 |
+| 只读世界 | `ctx.read(path, offset=, limit=, char_offset=, max_chars=)`、`ctx.list(path, depth=)` | 世界层的工具读取与目录列举，含作者授权的外部目录；`read` 的分页窗口与默认值同 [D35](/decisions/key-decisions.md)。两者是同步的磁盘读取：可能慢的时候（外部目录、很大的目录）由插件放进线程（`asyncio.to_thread`），引擎对自己的读与列就是这么做的 |
 | 设置 | `host.settings(fields=…, secret_keys=…, required_settings=…, default_enabled=…, validate=…)` | `data/state/plugins.json` |
 | 调用 | `await ctx.call(plugin, action, arguments=…)` → `ActionResult` | 宿主转交给另一个插件；只帮一层 |
 

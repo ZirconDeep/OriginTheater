@@ -497,6 +497,7 @@ def test_the_context_names_the_round_and_its_interaction(
         )
         seen["read"] = ctx.read("plot/round-01/narrative.md")
         seen["listed"] = ctx.list(".")
+        seen["listed_shallow"] = ctx.list(".", depth=1)
         return host_module.ActionResult(text="好了")
 
     client, world = world_with_round(
@@ -516,7 +517,8 @@ def test_the_context_names_the_round_and_its_interaction(
     assert seen["round"] == 1
     assert seen["narrative"]
     assert seen["narrative"] in seen["read"][0]  # the page holds the round's own text
-    assert "plot/" in seen["listed"][0]
+    assert any(line.startswith("plot/") for line in seen["listed"][0])
+    assert any(line.startswith("plot/") for line in seen["listed_shallow"][0])
     assert seen["arguments"] == {"voice": "甲"}
     assert seen["interaction_id"]  # the interaction that wrote this round
     assert seen["commit"]  # at the node that holds it

@@ -52,6 +52,7 @@ class ReadOp:
 class ListOp:
     path: str
     call_id: str
+    depth: int | None = None
 
 
 ModelOp = WriteOp | EditOp | DeleteOp
@@ -139,10 +140,22 @@ TOOL_DEFS: list[dict] = [
         "type": "function",
         "function": {
             "name": "list",
-            "description": "列出一层目录（子目录以 / 结尾）；不递归、不检索。",
+            "description": (
+                "以 2 空格缩进树形结构列出目录（子目录以 / 结尾）；默认不限层数，"
+                "世界根下默认折叠 plot/（显示直接子项数），显式传 depth 可限制展开深度。"
+                "Markdown 文件会尽力附带 frontmatter 元信息"
+                "（如标题、类型、标签、别名、entity、status、简介）。"
+            ),
             "parameters": {
                 "type": "object",
-                "properties": {"path": _PATH_SCHEMA},
+                "properties": {
+                    "path": _PATH_SCHEMA,
+                    "depth": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "最多展开多少层（1 表示只列当前层）；省略时不限层数",
+                    },
+                },
                 "required": ["path"],
                 "additionalProperties": False,
             },
@@ -286,7 +299,15 @@ def plan_from_calls(calls: Sequence[NativeCall]) -> ParsedPlan:
                     )
                 )
             elif call.name == "list":
-                lists.append(ListOp(_path_arg(call.arguments), call.call_id))
+                lists.append(
+                    ListOp(
+                        _path_arg(call.arguments),
+                        call.call_id,
+                        depth=_int_arg(call.arguments, "depth")
+                        if "depth" in call.arguments
+                        else None,
+                    )
+                )
             elif call.name == "write":
                 ops.append(
                     WriteOp(

@@ -87,9 +87,11 @@ class Context:
             max_chars=max_chars,
         )
 
-    def list(self, path: str = ".") -> tuple[tuple[str, ...], str | None]:
-        """One directory level, or a reason it could not be listed."""
-        return world_files.tool_list(self.world_dir, path, self.roots)
+    def list(
+        self, path: str = ".", *, depth: int | None = None
+    ) -> tuple[tuple[str, ...], str | None]:
+        """A directory tree (unlimited depth by default), or a reason it could not be listed."""
+        return world_files.tool_list(self.world_dir, path, self.roots, depth=depth)
 
     async def call(
         self, plugin_id: str, action: str, *, arguments: dict | None = None

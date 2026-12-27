@@ -1474,3 +1474,39 @@ async def test_cancelled_write_loop_does_not_stage_ok_true_results(tmp_path: Pat
     assert results
     assert all(r["ok"] is False and r["error"] == "cancelled" for r in results)
     assert not (world / "lore" / "a.md").exists()
+
+
+async def test_list_depth_is_logged_and_replayed(tmp_path: Path):
+    world = make_world(tmp_path)
+    (world / "lore").mkdir()
+    (world / "lore" / "tide.md").write_text(LORE, encoding="utf-8")
+    git.commit_paths(world, message="seed lore", line="main")
+    narrative_path = rounds.round_relative_path(1, NARRATIVE_FILE)
+    replies = [
+        native_reply([("c_list", "list", {"path": ".", "depth": 1})], "先看顶层。"),
+        native_reply([("c_narrative", "write", {"path": narrative_path, "content": "正文"})]),
+        "完成。",
+    ]
+    client = ScriptedClient(replies)
+    runner = GenerationRunner(
+        WorldLocks(), client_factory=lambda profile: client, preset_loader=default_preset
+    )
+    ctx = make_context(world)
+
+    await generate(runner, ctx, trigger={"type": "continue", "text": None})
+    live = client.calls[-1]
+    events = events_of(world)
+    call_event = next(e for e in events if ev.event_type(e) == ev.TOOL_CALL)
+    result_event = next(e for e in events if ev.event_type(e) == ev.TOOL_RESULT)
+    assert call_event["args"] == {"path": ".", "depth": 1}
+    assert result_event["summary"].startswith("list . (depth=1, ")
+
+    pending = ls.pending_change_set(world)
+    assert pending is not None
+    approve_pending(world, pending)
+    runner.runs.begin("world-1")
+    await runner.resume(ctx, interaction_id=str(pending.change_set["interaction_id"]))
+    runner.runs.end("world-1")
+
+    resumed = client.calls[-1]
+    assert resumed[2 : len(live)] == live[2:]

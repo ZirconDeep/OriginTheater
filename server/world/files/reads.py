@@ -4,21 +4,25 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+
+import frontmatter
 
 from server.world.files.paths import (
     _external_reason,
     _is_alias,
+    _same_path_key,
     contained_dir,
     external_candidate,
     granted_path,
     read_world_text,
 )
+from server.world.paths import PLOT_DIR
 
 READ_CHAR_LIMIT = 8000
 
-
-LIST_ENTRY_LIMIT = 200
+_LIST_SEP_RE = re.compile(r"[,，、]")
 
 
 def tail_clip(text: str) -> str:
@@ -200,13 +204,16 @@ def format_list_result(
     path: str,
     entries: Sequence[str],
     error: str | None,
+    *,
+    depth: int | None = None,
 ) -> ReadToolResult:
     """Format one ``tool_list`` outcome identically for director and subagent."""
     if error is not None:
         return ReadToolResult(ok=False, summary=f"list {path}: {error}", error=error)
+    depth_label = f"depth={depth}, " if depth is not None else ""
     return ReadToolResult(
         ok=True,
-        summary=f"list {path} ({len(entries)} entries)",
+        summary=f"list {path} ({depth_label}{len(entries)} entries)",
         content="\n".join(entries),
     )
 
@@ -261,17 +268,207 @@ def tool_read(
         return None, str(exc)
 
 
-def tool_list(
-    world_dir: Path, path: str, roots: Sequence[Path] = ()
-) -> tuple[tuple[str, ...], str | None]:
-    """One directory level as ``name`` / ``name/`` entries, or a failure reason.
+def _validate_depth(depth: int | None) -> int | None:
+    if depth is None:
+        return None
+    if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+        raise ValueError("depth must be an integer of at least 1")
+    return depth
 
-    Only one level is listed: recursion is the model's decision, one call at a
-    time. Hidden entries are skipped, and a very large directory is capped with
-    an explicit count so the model knows the listing is incomplete. An absolute
-    path is only listed when a grant covers it.
+
+def _list_children(directory: Path) -> list[Path]:
+    raw_children = sorted(directory.iterdir(), key=lambda child: child.name)
+    return [
+        child for child in raw_children if not child.name.startswith(".") and not _is_alias(child)
+    ]
+
+
+def _count_children(directory: Path) -> int:
+    return sum(
+        1
+        for child in directory.iterdir()
+        if not child.name.startswith(".") and not _is_alias(child)
+    )
+
+
+def _extract_frontmatter(path: Path) -> dict[str, object] | None:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    text = text.removeprefix("\ufeff")
+    if not text.startswith("---"):
+        return None
+    try:
+        post = frontmatter.loads(text)
+    except Exception:
+        return None
+    return post.metadata if isinstance(post.metadata, dict) else None
+
+
+def _truncate_meta(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def _clean_scalar(value: object, *, limit: int, strip_hash: bool = False) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    cleaned = " ".join(str(value).split())
+    if strip_hash:
+        cleaned = cleaned.lstrip("#").strip()
+    if not cleaned:
+        return None
+    return _truncate_meta(cleaned, limit)
+
+
+def _clean_str_list(
+    values: Sequence[object],
+    *,
+    max_items: int,
+    item_limit: int,
+    strip_hash: bool = False,
+) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        if isinstance(value, (list, tuple)):
+            raw_items: Sequence[object] = value
+        elif isinstance(value, str):
+            raw_items = _LIST_SEP_RE.split(value)
+        else:
+            raw_items = (value,)
+        for raw in raw_items:
+            cleaned = _clean_scalar(raw, limit=item_limit, strip_hash=strip_hash)
+            if cleaned is None or cleaned in seen:
+                continue
+            seen.add(cleaned)
+            result.append(cleaned)
+            if len(result) >= max_items:
+                return result
+    return result
+
+
+def _format_markdown_meta(metadata: dict[str, object]) -> str:
+    lowered: dict[str, object] = {}
+    tag_values: list[object] = []
+    alias_values: list[object] = []
+    for key, value in metadata.items():
+        if not isinstance(key, str):
+            continue
+        lower = key.lower()
+        lowered.setdefault(lower, value)
+        if lower in ("tags", "tag"):
+            tag_values.append(value)
+        elif lower in ("aliases", "alias"):
+            alias_values.append(value)
+
+    title = _clean_scalar(lowered.get("title"), limit=60)
+    concept_type = _clean_scalar(lowered.get("type"), limit=30)
+    tags = _clean_str_list(tag_values, max_items=6, item_limit=24, strip_hash=True)
+    aliases = _clean_str_list(alias_values, max_items=5, item_limit=24)
+    entity = _clean_scalar(lowered.get("entity"), limit=32)
+    status = _clean_scalar(lowered.get("status"), limit=24)
+    description = _clean_scalar(lowered.get("description"), limit=48)
+    if description is None:
+        description = _clean_scalar(lowered.get("summary"), limit=48)
+
+    head_parts: list[str] = []
+    if title:
+        head_parts.append(title)
+    if concept_type:
+        head_parts.append(f"[{concept_type}]")
+    if tags:
+        head_parts.append(" ".join(f"#{tag}" for tag in tags))
+    parens: list[str] = []
+    if aliases:
+        parens.append(f"别名: {', '.join(aliases)}")
+    if entity:
+        parens.append(f"entity: {entity}")
+    if status:
+        parens.append(f"status: {status}")
+    if parens:
+        head_parts.append(f"({'; '.join(parens)})")
+    if description:
+        head_parts.append(f"· {description}" if head_parts else description)
+    return " ".join(head_parts)
+
+
+def _format_file_entry(path: Path) -> str:
+    if not path.name.lower().endswith(".md"):
+        return path.name
+    metadata = _extract_frontmatter(path)
+    if not metadata:
+        return path.name
+    meta = _format_markdown_meta(metadata)
+    return f"{path.name} — {meta}" if meta else path.name
+
+
+def _should_expand_dir(
+    name: str, *, depth: int, max_depth: int | None, collapse_plot: bool
+) -> bool:
+    if max_depth is not None and depth >= max_depth:
+        return False
+    return not (collapse_plot and depth == 1 and _same_path_key(name, PLOT_DIR))
+
+
+def _append_tree(
+    directory: Path,
+    lines: list[str],
+    *,
+    depth: int,
+    max_depth: int | None,
+    collapse_plot: bool,
+    indent: str = "",
+) -> None:
+    for child in _list_children(directory):
+        if not child.is_dir():
+            lines.append(f"{indent}{_format_file_entry(child)}")
+            continue
+        if _should_expand_dir(
+            child.name, depth=depth, max_depth=max_depth, collapse_plot=collapse_plot
+        ):
+            lines.append(f"{indent}{child.name}/")
+            _append_tree(
+                child,
+                lines,
+                depth=depth + 1,
+                max_depth=max_depth,
+                collapse_plot=collapse_plot,
+                indent=indent + "  ",
+            )
+            continue
+        count = _count_children(child)
+        if count > 0:
+            lines.append(f"{indent}{child.name}/（{count} 项）")
+        else:
+            lines.append(f"{indent}{child.name}/")
+
+
+def tool_list(
+    world_dir: Path,
+    path: str,
+    roots: Sequence[Path] = (),
+    *,
+    depth: int | None = None,
+) -> tuple[tuple[str, ...], str | None]:
+    """A directory tree as 2-space-indented entries, or a failure reason.
+
+    By default recursion has no depth cap (``depth=None``); pass a positive
+    ``depth`` (e.g. ``1``) to stop earlier. Listing the world root collapses
+    top-level ``plot/`` to its entry count so rounds do not drown concept
+    directories. There is no entry count limit, and Markdown files include
+    best-effort frontmatter metadata. Hidden entries and aliases are skipped.
+    An absolute path is only listed when a grant covers it.
     """
-    if external_candidate(path) is not None:
+    try:
+        max_depth = _validate_depth(depth)
+    except ValueError as exc:
+        return (), str(exc)
+
+    is_external = external_candidate(path) is not None
+    if is_external:
         directory = granted_path(roots, path)
         if directory is None:
             return (), _external_reason(roots)
@@ -281,18 +478,17 @@ def tool_list(
         directory = contained_dir(world_dir, path)
         if directory is None:
             return (), "directory does not exist"
+
     try:
-        children = sorted(directory.iterdir(), key=lambda child: child.name)
+        collapse_plot = (not is_external) and (directory == world_dir.resolve())
+        lines: list[str] = []
+        _append_tree(
+            directory,
+            lines,
+            depth=1,
+            max_depth=max_depth,
+            collapse_plot=collapse_plot,
+        )
     except OSError:
         return (), "directory is not readable"
-    entries: list[str] = []
-    for child in children:
-        if child.name.startswith("."):
-            continue
-        if _is_alias(child):
-            continue
-        entries.append(f"{child.name}/" if child.is_dir() else child.name)
-    if len(entries) > LIST_ENTRY_LIMIT:
-        remaining = len(entries) - LIST_ENTRY_LIMIT
-        entries = entries[:LIST_ENTRY_LIMIT] + [f"…（还有 {remaining} 项）"]
-    return tuple(entries), None
+    return tuple(lines), None

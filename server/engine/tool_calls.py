@@ -202,9 +202,13 @@ class ToolExecutor:
                 break
             self._tool_event(handle, state, "started", "list", listing.call_id, listing.path)
             entries, error = await asyncio.to_thread(
-                files.tool_list, request.ctx.world_dir, listing.path, request.ctx.grants
+                files.tool_list,
+                request.ctx.world_dir,
+                listing.path,
+                request.ctx.grants,
+                depth=listing.depth,
             )
-            outcome = files.format_list_result(listing.path, entries, error)
+            outcome = files.format_list_result(listing.path, entries, error, depth=listing.depth)
             self._tool_event(
                 handle,
                 state,
@@ -221,7 +225,7 @@ class ToolExecutor:
                     state,
                     name="list",
                     call_id=listing.call_id,
-                    args={"path": listing.path},
+                    args=list_args(listing),
                     ok=outcome.ok,
                     summary=outcome.summary,
                     path=listing.path,
@@ -567,6 +571,14 @@ def read_args(read: tools.ReadOp) -> dict:
         args["char_offset"] = read.char_offset
     if read.max_chars is not None:
         args["max_chars"] = read.max_chars
+    return args
+
+
+def list_args(listing: tools.ListOp) -> dict:
+    """What the log records about a list call: the path, and depth if any."""
+    args: dict = {"path": listing.path}
+    if listing.depth is not None:
+        args["depth"] = listing.depth
     return args
 
 

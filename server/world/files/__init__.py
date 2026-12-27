@@ -51,7 +51,6 @@ from server.world.files.paths import (
     relative_path_parts,
 )
 from server.world.files.reads import (
-    LIST_ENTRY_LIMIT,
     READ_CHAR_LIMIT,
     ReadToolResult,
     format_list_result,
@@ -64,7 +63,6 @@ from server.world.files.reads import (
 
 __all__ = [
     "CHARACTER_TYPE",
-    "LIST_ENTRY_LIMIT",
     "READ_CHAR_LIMIT",
     "ConceptFile",
     "Effects",

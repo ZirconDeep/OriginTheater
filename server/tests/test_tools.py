@@ -277,3 +277,35 @@ def test_the_read_tool_declares_its_line_window():
     assert "offset" in read["description"]
     assert "char_offset" in read["description"]
     assert "maximum" not in read["parameters"]["properties"]["max_chars"]
+
+
+def test_a_list_call_takes_an_optional_depth():
+    plan = tools.plan_from_calls(
+        [
+            NativeCall("c1", "list", {"path": "."}),
+            NativeCall("c2", "list", {"path": "lore", "depth": 2}),
+        ]
+    )
+
+    assert [(item.path, item.depth) for item in plan.lists] == [(".", None), ("lore", 2)]
+    assert plan.failures == ()
+
+
+@pytest.mark.parametrize("depth", [0, -1, 1.5, "2", True])
+def test_a_bad_list_depth_is_a_bad_call(depth: object):
+    plan = tools.plan_from_calls([NativeCall("c1", "list", {"path": ".", "depth": depth})])
+
+    assert plan.lists == ()
+    assert [failure.reason for failure in plan.failures] == [
+        "'depth' must be an integer of at least 1"
+    ]
+
+
+def test_the_list_tool_declares_optional_depth():
+    listing = next(
+        item["function"] for item in tools.TOOL_DEFS if item["function"]["name"] == "list"
+    )
+
+    assert set(listing["parameters"]["properties"]) == {"path", "depth"}
+    assert listing["parameters"]["required"] == ["path"]
+    assert listing["parameters"]["properties"]["depth"]["minimum"] == 1

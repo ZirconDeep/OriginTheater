@@ -700,7 +700,7 @@ def test_tool_list_shows_plot_but_skips_symlinks(tmp_path: Path):
     entries, error = files.tool_list(world, ".")
 
     assert error is None
-    assert entries == ("plot/",)
+    assert entries == ("plot/（1 项）",)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows junction semantics")
@@ -971,20 +971,188 @@ def test_tool_list_marks_directories_and_skips_hidden(tmp_path: Path):
     entries, error = files.tool_list(world, ".")
 
     assert error is None
-    assert entries == ("characters/", "index.md")
+    assert entries == ("characters/", "  k.md", "index.md")
+    assert files.tool_list(world, ".", depth=1) == (("characters/（1 项）", "index.md"), None)
 
 
-def test_tool_list_caps_a_large_directory(tmp_path: Path):
+def test_tool_list_recurses_with_depth_and_collapses_plot_only_at_root(tmp_path: Path):
     world = tmp_path / "world"
-    world.mkdir()
-    for index in range(files.LIST_ENTRY_LIMIT + 5):
-        (world / f"f{index:03d}.md").write_text("x", encoding="utf-8")
+    (world / "characters" / "npc").mkdir(parents=True)
+    (world / "characters" / "npc" / "du.md").write_text("x", encoding="utf-8")
+    (world / "characters" / "empty").mkdir()
+    (world / "plot" / "round-01").mkdir(parents=True)
+    (world / "plot" / "round-01" / "narrative.md").write_text("正文", encoding="utf-8")
+    (world / "plot" / "round-02").mkdir(parents=True)
+    (world / "lore" / "plot").mkdir(parents=True)
+    (world / "lore" / "plot" / "note.md").write_text("note", encoding="utf-8")
+
+    entries, error = files.tool_list(world, ".")
+    assert error is None
+    assert entries == (
+        "characters/",
+        "  empty/",
+        "  npc/",
+        "    du.md",
+        "lore/",
+        "  plot/",
+        "    note.md",
+        "plot/（2 项）",
+    )
+
+    depth_one, error = files.tool_list(world, ".", depth=1)
+    assert error is None
+    assert depth_one == ("characters/（2 项）", "lore/（1 项）", "plot/（2 项）")
+
+    depth_two, error = files.tool_list(world, ".", depth=2)
+    assert error is None
+    assert depth_two == (
+        "characters/",
+        "  empty/",
+        "  npc/（1 项）",
+        "lore/",
+        "  plot/（1 项）",
+        "plot/（2 项）",
+    )
+
+    plot_entries, error = files.tool_list(world, "plot")
+    assert error is None
+    assert plot_entries == (
+        "round-01/",
+        "  narrative.md",
+        "round-02/",
+    )
+
+    plot_depth_one, error = files.tool_list(world, "plot", depth=1)
+    assert error is None
+    assert plot_depth_one == ("round-01/（1 项）", "round-02/")
+
+
+def test_tool_list_returns_all_entries_without_entry_limit(tmp_path: Path):
+    world = tmp_path / "world"
+    big = world / "a_big" / "deep"
+    big.mkdir(parents=True)
+    for index in range(210):
+        (big / f"f{index:03d}.md").write_text("x", encoding="utf-8")
+    (world / "人物").mkdir()
+    (world / "人物" / "lin_mo.md").write_text("x", encoding="utf-8")
 
     entries, error = files.tool_list(world, ".")
 
     assert error is None
-    assert len(entries) == files.LIST_ENTRY_LIMIT + 1
-    assert "还有 5 项" in entries[-1]
+    assert not hasattr(files, "LIST_ENTRY_LIMIT")
+    assert not any("还有" in line for line in entries)
+    assert len(entries) == 214
+    assert "    f209.md" in entries
+    assert "  lin_mo.md" in entries
+
+
+def test_tool_list_formats_markdown_frontmatter_best_effort(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "lin_mo.md").write_text(
+        "---\n"
+        "Title: 林墨\n"
+        "TYPE: Character\n"
+        "tags: [主角, '#雾港', 主角]\n"
+        "tag: 雾港, 守夜、巡检\n"
+        "aliases: 墨哥，老墨\n"
+        "entity: hero\n"
+        "status: active\n"
+        "description: 雾港渡口守夜人\n"
+        "---\n"
+        "# 正文\n",
+        encoding="utf-8",
+    )
+    (world / "summary_only.md").write_text(
+        "---\nsummary: " + "长" * 60 + "\n---\n",
+        encoding="utf-8",
+    )
+    (world / "bool_scalar.md").write_text(
+        "---\ntitle: true\ntype: false\nstatus: draft\n---\n",
+        encoding="utf-8",
+    )
+    (world / "plain.md").write_text("# 没有 frontmatter\n", encoding="utf-8")
+    (world / "broken.md").write_text("---\ntitle: [unclosed\n---\n", encoding="utf-8")
+    (world / "bad_utf8.md").write_bytes(b"\xff\xfe---\ntitle: bad\n---\n")
+    (world / "block_scalar.md").write_text(
+        "---\n"
+        "title: 块标量\n"
+        "description: |\n"
+        "  第一段\n"
+        "  ---\n"
+        "  ...\n"
+        "  第二段\n"
+        "---\n",
+        encoding="utf-8",
+    )
+    (world / "hash_alias.md").write_text(
+        '---\ntitle: 特工\naliases: ["#007", "老墨"]\n---\n',
+        encoding="utf-8",
+    )
+    (world / "bom_crlf.md").write_bytes(
+        "\ufeff---\r\ntitle: 带BOM\r\ntype: Lore\r\n---\r\n正文\r\n".encode("utf-8")
+    )
+    (world / "empty_doc.md").write_text("", encoding="utf-8")
+    (world / "many_lists.md").write_text(
+        "---\n"
+        "tags: [t1, t2, t3, t4, t5, t6, t7]\n"
+        "aliases: [a1, a2, a3, a4, a5, a6]\n"
+        "---\n",
+        encoding="utf-8",
+    )
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    by_prefix = {line.split(" — ", 1)[0]: line for line in entries}
+    assert by_prefix["lin_mo.md"] == (
+        "lin_mo.md — 林墨 [Character] #主角 #雾港 #守夜 #巡检 "
+        "(别名: 墨哥, 老墨; entity: hero; status: active) · 雾港渡口守夜人"
+    )
+    assert by_prefix["summary_only.md"] == f"summary_only.md — {'长' * 47}…"
+    assert by_prefix["bool_scalar.md"] == "bool_scalar.md — (status: draft)"
+    assert by_prefix["plain.md"] == "plain.md"
+    assert by_prefix["broken.md"] == "broken.md"
+    assert by_prefix["bad_utf8.md"] == "bad_utf8.md"
+    assert by_prefix["block_scalar.md"] == "block_scalar.md — 块标量 · 第一段 --- ... 第二段"
+    assert by_prefix["hash_alias.md"] == "hash_alias.md — 特工 (别名: #007, 老墨)"
+    assert by_prefix["bom_crlf.md"] == "bom_crlf.md — 带BOM [Lore]"
+    assert by_prefix["empty_doc.md"] == "empty_doc.md"
+    assert by_prefix["many_lists.md"] == (
+        "many_lists.md — #t1 #t2 #t3 #t4 #t5 #t6 (别名: a1, a2, a3, a4, a5)"
+    )
+
+
+@pytest.mark.parametrize("depth", [0, -1, True])
+def test_tool_list_rejects_invalid_depth(tmp_path: Path, depth: int):
+    world = tmp_path / "world"
+    world.mkdir()
+
+    assert files.tool_list(world, ".", depth=depth) == (
+        (),
+        "depth must be an integer of at least 1",
+    )
+
+
+def test_tool_list_skips_nested_hidden_and_symlinks(tmp_path: Path):
+    world = tmp_path / "world"
+    nested = world / "lore" / "sub"
+    nested.mkdir(parents=True)
+    (nested / "ok.md").write_text("x", encoding="utf-8")
+    (nested / ".secret.md").write_text("x", encoding="utf-8")
+    (nested / ".hidden_dir").mkdir()
+    (nested / ".hidden_dir" / "inside.md").write_text("x", encoding="utf-8")
+    target = tmp_path / "outside.md"
+    target.write_text("outside", encoding="utf-8")
+    try:
+        (nested / "link.md").symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available")
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    assert entries == ("lore/", "  sub/", "    ok.md")
 
 
 def test_tool_list_rejects_an_escaping_path(tmp_path: Path):
@@ -1027,10 +1195,10 @@ def test_read_and_list_result_formatting_is_shared():
         "file does not exist",
     )
 
-    list_ok = files.format_list_result("lore", ("a.md",), None)
+    list_ok = files.format_list_result("lore", ("a.md",), None, depth=2)
     assert (list_ok.ok, list_ok.summary, list_ok.model_text()) == (
         True,
-        "list lore (1 entries)",
+        "list lore (depth=2, 1 entries)",
         "a.md",
     )
     list_empty = files.format_list_result("lore/void", (), None)

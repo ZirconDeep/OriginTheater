@@ -79,8 +79,10 @@ def _run_read_tool(ctx, call: tools.NativeCall) -> str:
         return files.format_read_result(read.path, text, reason, offset=read.offset).model_text()
     if plan.lists:
         (listing,) = plan.lists
-        entries, reason = ctx.list(listing.path)
-        return files.format_list_result(listing.path, entries, reason).model_text()
+        entries, reason = ctx.list(listing.path, depth=listing.depth)
+        return files.format_list_result(
+            listing.path, entries, reason, depth=listing.depth
+        ).model_text()
     if plan.ops:
         return "这个帮手只能读取世界，不能修改它；要写的内容放进你的结论里"
     (failure,) = plan.failures
