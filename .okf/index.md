@@ -12,4 +12,4 @@ OriginTheater 是面向个人、本地优先的 AI 叙事导演系统。沉浸�
 
 ## Conventions
 
-- [Conventions](/conventions/index.md) - 世界结构与提交维护约定
+- [Conventions](/conventions/index.md) - 世界结构、工程实现原则与提交维护约定

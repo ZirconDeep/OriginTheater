@@ -14,6 +14,11 @@ OKF 知识 bundle。本文件不会包含项目专属事实、命令、路径或
 4. 将源代码、配置、测试、OpenAPI 文档和 CI 定义视为各自独立的事实来源。使用
    OKF 记录连接这些来源的语义上下文，不要把实现细节复制进 OKF。
 
+## 工程原则
+
+- 简洁优先，边界和极限情况不用做防御兜底，直接报错留痕即可（详则见
+  [`.okf/conventions/engineering-principles.md`](.okf/conventions/engineering-principles.md)）。
+
 ## 维护 OKF Bundle
 
 - 随用户意图的写入无需另行授权：影响现有概念的代码工作、事实修正（错误、过期或
