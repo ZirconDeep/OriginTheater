@@ -337,7 +337,7 @@ def _expand_default(
             world_name="雾港",
             round_no=round_no,
             narrative_path=narrative_path,
-            narrative=narrative,
+            plot_rounds=(prompts.PlotRound(1, narrative),) if narrative else (),
             player=player,
             concepts=tuple(concepts),
             conversation=tuple(conversation),
@@ -410,7 +410,9 @@ def test_default_system_asks_in_plain_text_and_documents_delete():
 def test_prompt_truncates_long_context():
     expansion = _expand_default(narrative="长" * 5000, total_budget=100)
     context = expansion.messages[1]["content"]
-    assert "已截断" in context
+    assert context.strip() == "最近正文："
+    assert "长" * 100 not in context
+    assert expansion.node_stats[-1].truncated is True
     assert len(context) < 1000
 
 

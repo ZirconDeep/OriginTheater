@@ -446,6 +446,36 @@ def test_preview_single_node_respects_disabled_parent(client, layout):
     assert hidden_preview["node_stats"] == []
 
 
+def test_preview_single_node_respects_sibling_budgets_with_plot_recent(client, layout):
+    from server.llm.preset import PresetNode
+
+    identity, info = _world(layout, "预算预览世界")
+    for round_no in (1, 2, 3):
+        round_dir = info / "plot" / f"round-{round_no:02d}"
+        round_dir.mkdir(parents=True, exist_ok=True)
+        (round_dir / "narrative.md").write_text(f"正文{round_no}" + "细" * 30, encoding="utf-8")
+
+    preset = default_preset().model_copy(deep=True)
+    first = PresetNode(name="前兄弟", text="甲" * 40)
+    second = PresetNode(name="后兄弟", text="{{plot.recent:3}}")
+    preset.context = [first, second]
+    preset = preset.model_copy(update={"total_budget": 100})
+    saved = client.put("/api/prompts", json=json.loads(preset.model_dump_json())).json()["preset"]
+
+    second_id = saved["context"][1]["id"]
+    full = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    full_second = next(s for s in full["node_stats"] if s["node_id"] == second_id)
+    single = client.post(
+        "/api/prompts/preview",
+        json={"world_id": identity, "include_node": second_id},
+    ).json()
+    assert single["context_chars"] == full_second["chars"]
+    assert single["node_stats"][0]["truncated"] is True
+    assert full_second["truncated"] is True
+    assert "正文3" in single["messages"][0]["content"]
+    assert "正文1" not in single["messages"][0]["content"]
+
+
 def test_preview_unknown_world_is_404(client):
     response = client.post("/api/prompts/preview", json={"world_id": "missing"})
     assert response.status_code == 404

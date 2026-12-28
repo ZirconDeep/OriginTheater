@@ -98,27 +98,27 @@ def narrative_target(world_dir: Path) -> tuple[int, str]:
     return round_no, rounds.round_relative_path(round_no, NARRATIVE_FILE)
 
 
-def latest_narrative(world_dir: Path) -> str:
-    """The previous round's narrative plus its player action, or empty.
+def plot_rounds(world_dir: Path) -> tuple[prompts.PlotRound, ...]:
+    """Every completed round's player action and narrative body, oldest first.
 
-    Read through the contained helper so a non-UTF-8 file degrades to "no prior
-    narrative" instead of failing the whole generation. A completed round's
-    player action is narrative-level content: it is sent together with that
-    round's narrative as the 正文 portion.
+    Read through the contained helper so a single non-UTF-8 narrative file is
+    skipped instead of failing the whole generation.
     """
-    numbers = rounds.narrative_rounds(world_dir)
-    if not numbers:
-        return ""
-    relative = rounds.round_relative_path(numbers[-1], NARRATIVE_FILE)
-    text = files.read_world_text(world_dir, relative)
-    if text is None:
-        logger.warning("Previous narrative is unreadable: %s", relative)
-        return ""
-    body = rounds.narrative_body(text)
-    action = rounds.read_player_action(world_dir, numbers[-1])
-    if action.strip():
-        return body.rstrip() + "\n\n" + action.strip()
-    return body
+    result: list[prompts.PlotRound] = []
+    for round_no in rounds.narrative_rounds(world_dir):
+        relative = rounds.round_relative_path(round_no, NARRATIVE_FILE)
+        text = files.read_world_text(world_dir, relative)
+        if text is None:
+            logger.warning("Narrative is unreadable: %s", relative)
+            continue
+        result.append(
+            prompts.PlotRound(
+                round_no=round_no,
+                body=rounds.narrative_body(text),
+                player_action=rounds.read_player_action(world_dir, round_no),
+            )
+        )
+    return tuple(result)
 
 
 def concept_entries(world_dir: Path) -> tuple[prompts.ConceptEntry, ...]:
@@ -187,6 +187,7 @@ def data_source(
     conversation: Sequence[tuple[str, str]] | None = None,
     include_concepts: bool = True,
     include_chat_recent: bool = False,
+    include_plot_recent: bool = True,
 ) -> prompt_tree.DataSource:
     """The world half of one request, composed once for the loop and the preview.
 
@@ -209,7 +210,7 @@ def data_source(
         world_name=world_name,
         round_no=round_no,
         narrative_path=narrative_path,
-        narrative=latest_narrative(world_dir) if world_dir else "",
+        plot_rounds=plot_rounds(world_dir) if world_dir and include_plot_recent else (),
         player=player,
         player_id=player_id,
         concepts=concept_entries(world_dir) if world_dir and include_concepts else (),

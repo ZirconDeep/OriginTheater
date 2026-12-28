@@ -14,6 +14,7 @@ request); missing data sources render their empty-state text instead.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
@@ -25,8 +26,8 @@ logger = logging.getLogger(__name__)
 PATH_PREFIX = "path:"
 FORBIDDEN_PREFIXES = ("plot/", ".git/", "world.json")
 EMPTY_CONCEPTS = "（世界尚无已沉淀的概念。）"
-EMPTY_NARRATIVE = "（尚无正文。）"
-EMPTY_CONVERSATION = "（尚无对话。）"
+EMPTY_NARRATIVE = prompts.EMPTY_NARRATIVE
+EMPTY_CONVERSATION = prompts.EMPTY_CONVERSATION
 UNSET_PLAYER_LABEL = "未指定"
 EMPTY_PLAYER = UNSET_PLAYER_LABEL
 
@@ -36,6 +37,9 @@ MODE_LABELS = {"creative": "创作模式", "immersive": "沉浸模式"}
 SYSTEM_WARN_CHARS = 32000
 
 
+_POSITIVE_INT_RE = re.compile(r"^[1-9]\d*$")
+
+
 @dataclass(frozen=True)
 class DataSource:
     """The runtime snapshot the variables resolve against."""
@@ -43,7 +47,7 @@ class DataSource:
     world_name: str = ""
     round_no: int = 1
     narrative_path: str = ""
-    narrative: str = ""
+    plot_rounds: tuple[prompts.PlotRound, ...] = ()
     player: prompts.ConceptEntry | None = None
     player_id: str | None = None
     concepts: tuple[prompts.ConceptEntry, ...] = ()
@@ -143,6 +147,18 @@ def _chat_recent_text(source: DataSource) -> str:
     return "\n\n".join(parts)
 
 
+def _parse_plot_recent_limit(variable_ref: str) -> tuple[int | None, str | None]:
+    """Parse ``plot.recent`` or ``plot.recent:N``; ``(None, None)`` for other vars."""
+    if variable_ref == "plot.recent":
+        return prompts.DEFAULT_RECENT_PLOT_ROUNDS, None
+    if variable_ref.startswith("plot.recent:"):
+        arg = variable_ref[len("plot.recent:") :].strip()
+        if _POSITIVE_INT_RE.fullmatch(arg):
+            return int(arg), None
+        return None, "invalid_argument"
+    return None, None
+
+
 def _resolve_variable(variable_ref: str, source: DataSource) -> tuple[str | None, str | None]:
     """Return (text, failure_reason); text None + reason set means bad."""
     if variable_ref.startswith(PATH_PREFIX):
@@ -159,9 +175,6 @@ def _resolve_variable(variable_ref: str, source: DataSource) -> tuple[str | None
         return text, None
     if variable_ref == "player":
         return _player_text(source), None
-    if variable_ref == "plot.recent":
-        narrative = source.narrative.strip()
-        return narrative if narrative else EMPTY_NARRATIVE, None
     if variable_ref == "concepts":
         return _concepts_text(source), None
     if variable_ref == "chat.recent":
@@ -274,6 +287,8 @@ def _resolve_text(
     """
     template = node.text or ""
     resolved_parts: list[str] = []
+    plot_slot: int | None = None
+    plot_limit = prompts.DEFAULT_RECENT_PLOT_ROUNDS
     chat_slot: int | None = None
     truncated = False
     cursor = 0
@@ -282,6 +297,17 @@ def _resolve_text(
             resolved_parts.append(template[cursor : match.start()])
         cursor = match.end()
         variable_ref = match.group(1) + (match.group(2) or "")
+        limit, limit_error = _parse_plot_recent_limit(variable_ref)
+        if limit_error is not None:
+            diagnostics.append(Diagnostic(node.id, match.group(0), limit_error))
+            continue
+        if limit is not None:
+            if plot_slot is not None:
+                raise ValueError("a node may reference {{plot.recent}} at most once")
+            plot_slot = len(resolved_parts)
+            plot_limit = limit
+            resolved_parts.append("")
+            continue
         if variable_ref == "chat.recent":
             if chat_slot is not None:
                 raise ValueError("a node may reference {{chat.recent}} at most once")
@@ -295,15 +321,33 @@ def _resolve_text(
         resolved_parts.append(text or "")
     if cursor < len(template):
         resolved_parts.append(template[cursor:])
+    def slot_budget(slot: int) -> int:
+        if budget is None:
+            return 0
+        fixed = [part for index, part in enumerate(resolved_parts) if index != slot and part]
+        return max(budget - sum(map(len, fixed)), 0)
+
+    if plot_slot is not None:
+        if budget is None:
+            packed_plot, plot_truncated = prompts.plot_recent_section(
+                source.plot_rounds, max_rounds=plot_limit, budget=None
+            )
+        else:
+            available = slot_budget(plot_slot)
+            packed_plot, plot_truncated = prompts.plot_recent_section(
+                source.plot_rounds, max_rounds=plot_limit, budget=available
+            )
+        resolved_parts[plot_slot] = packed_plot
+        truncated = truncated or plot_truncated
     if chat_slot is not None:
         full_chat = _chat_recent_text(source)
-        if not source.conversation or budget is None:
+        if budget is None:
             resolved_parts[chat_slot] = full_chat
         else:
-            available = max(budget - sum(len(part) for part in resolved_parts), 0)
+            available = slot_budget(chat_slot)
             packed = prompts.conversation_section(source.conversation, available)
             resolved_parts[chat_slot] = packed
-            truncated = packed != full_chat
+            truncated = truncated or (packed != full_chat)
     return "".join(resolved_parts), truncated
 
 

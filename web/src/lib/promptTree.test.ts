@@ -7,6 +7,7 @@ import {
   applyMove,
   collectSubtreeIds,
   findNode,
+  isKnownPromptVariable,
   removeNode,
   type PromptTreeNode,
 } from './promptTree.ts'
@@ -202,4 +203,15 @@ test('applyMove refuses moving tool_rules under a budgeted grandparent or moving
   assert.deepEqual(ancestorIds(tree, 'inner'), ['grand', 'inner'])
   assert.deepEqual(collectSubtreeIds(holder), ['holder', 'rules'])
   assert.equal(move(tree, ['holder'], 'inner', 0), tree)
+})
+
+test('isKnownPromptVariable validates plot.recent optional positive integer arg', () => {
+  assert.equal(isKnownPromptVariable('plot.recent'), true)
+  assert.equal(isKnownPromptVariable('plot.recent:8'), true)
+  assert.equal(isKnownPromptVariable('plot.recent: 12 '), true)
+  assert.equal(isKnownPromptVariable('plot.recent:0'), false)
+  assert.equal(isKnownPromptVariable('plot.recent:-1'), false)
+  assert.equal(isKnownPromptVariable('plot.recent:abc'), false)
+  assert.equal(isKnownPromptVariable('plot.recent:'), false)
+  assert.equal(isKnownPromptVariable('path:characters/hero.md'), true)
 })

@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from server.engine import sources
+from server.llm import prompts
 from server.runtime import players as runtime_players
 from server.runtime.dirs import DataLayout
 from server.tests.support import LORE, commit_file, make_app, open_world, world_dir
@@ -96,12 +97,12 @@ def test_narrative_target_advances_past_effective_rounds(client, layout):
     path = world_dir(layout, world)
 
     assert sources.narrative_target(path) == (1, "plot/round-01/narrative.md")
-    assert sources.latest_narrative(path) == ""
+    assert sources.plot_rounds(path) == ()
 
     commit_file(path, "plot/round-02/narrative.md", "正文\n", "round 2")
 
     assert sources.narrative_target(path) == (3, "plot/round-03/narrative.md")
-    assert sources.latest_narrative(path) == "正文\n"
+    assert sources.plot_rounds(path) == (prompts.PlotRound(2, "正文\n", ""),)
 
 
 def test_conversation_snapshot_is_empty_on_a_fresh_world(client, layout):
@@ -132,13 +133,29 @@ def test_data_source_reads_concepts_player_and_narrative(client, layout):
         "lore/city.md",
     }
     assert source.player is not None
-    assert source.narrative == "旧雾散去。\n"
+    assert source.plot_rounds == (prompts.PlotRound(1, "旧雾散去。\n", ""),)
     assert source.round_no == 2
     assert source.narrative_path == "plot/round-02/narrative.md"
     assert source.conversation == ()
     assert source.read_file is not None
     assert source.read_file("lore/city.md") == LORE
     assert source.read_file("../outside.md") is None
+
+
+def test_data_source_skips_plot_rounds_when_disabled(client, layout):
+    world = open_world(client, layout)
+    path = world_dir(layout, world)
+    commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
+
+    source = sources.data_source(
+        world_name="雾港",
+        world_dir=path,
+        round_no=2,
+        narrative_path="plot/round-02/narrative.md",
+        include_plot_recent=False,
+    )
+
+    assert source.plot_rounds == ()
 
 
 def test_interaction_source_freezes_the_round_and_player(client, layout):
@@ -222,26 +239,38 @@ def test_interaction_source_chat_projection_is_available_to_custom_presets(clien
     assert frozen.conversation == (("旧问题", "旧回答"),)
 
 
-def test_latest_narrative_includes_the_same_rounds_player_action(client, layout):
+def test_plot_rounds_returns_completed_rounds_with_their_own_player_actions(client, layout):
     world = open_world(client, layout)
     path = world_dir(layout, world)
     commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
     commit_file(path, "plot/round-01/player-action.md", "第一轮行动", "round 1 action")
-    # A draft for the next round must not leak into the previous round's body.
-    commit_file(path, "plot/round-02/player-action.md", "下一轮行动", "round 2 draft")
+    commit_file(path, "plot/round-02/narrative.md", "第二轮正文\n", "round 2")
+    # A draft for the next unfinished round must not leak into plot_rounds.
+    commit_file(path, "plot/round-03/player-action.md", "下一轮行动", "round 3 draft")
 
-    latest = sources.latest_narrative(path)
+    entries = sources.plot_rounds(path)
 
-    assert latest.strip() == "第一轮正文\n\n第一轮行动".strip()
-    assert "下一轮行动" not in latest
+    assert entries == (
+        prompts.PlotRound(1, "第一轮正文\n", "第一轮行动"),
+        prompts.PlotRound(2, "第二轮正文\n", ""),
+    )
 
 
-def test_latest_narrative_without_a_player_action_is_the_body_alone(client, layout):
+def test_plot_rounds_skips_unreadable_non_utf8_narrative(client, layout):
     world = open_world(client, layout)
     path = world_dir(layout, world)
     commit_file(path, "plot/round-01/narrative.md", "第一轮正文\n", "round 1")
+    bad = path / "plot" / "round-02" / "narrative.md"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    bad.write_bytes(b"\xff\xfe\x00invalid")
+    commit_file(path, "plot/round-03/narrative.md", "第三轮正文\n", "round 3")
 
-    assert sources.latest_narrative(path) == "第一轮正文\n"
+    entries = sources.plot_rounds(path)
+
+    assert entries == (
+        prompts.PlotRound(1, "第一轮正文\n", ""),
+        prompts.PlotRound(3, "第三轮正文\n", ""),
+    )
 
 
 def test_data_source_without_a_world_reads_empty(layout):
@@ -252,7 +281,7 @@ def test_data_source_without_a_world_reads_empty(layout):
         narrative_path="plot/round-01/narrative.md",
     )
 
-    assert source.narrative == ""
+    assert source.plot_rounds == ()
     assert source.concepts == ()
     assert source.conversation == ()
     assert source.player is None

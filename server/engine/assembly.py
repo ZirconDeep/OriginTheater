@@ -115,6 +115,7 @@ class Assembly:
                 player_id=ctx.player_id,
                 include_concepts=preset_uses_variable(preset, "concepts"),
                 include_chat_recent=preset_uses_variable(preset, "chat.recent"),
+                include_plot_recent=preset_uses_variable(preset, "plot.recent"),
             ),
         )
         return RoundSnapshot(

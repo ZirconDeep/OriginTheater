@@ -141,7 +141,7 @@ def test_default_preset_is_v2_and_has_the_new_regions():
         assert not hasattr(node, "entries")
     system_text = "\n".join(n.text for n in preset.system)
     context_text = "\n".join(n.text for n in preset.context)
-    assert "{{plot.recent}}" in context_text
+    assert "{{plot.recent:8}}" in context_text
     assert "{{round.narrative_path}}" in system_text
     # Default no longer injects the full player, all concepts or old chat.
     for var in ("{{player}}", "{{concepts}}", "{{chat.recent}}"):
@@ -442,6 +442,18 @@ def test_old_v2_node_without_kind_deserializes_with_same_hash():
     loaded = PromptPreset.model_validate(payload)
     assert preset_hash(loaded) == preset_hash(preset)
     assert preset_uses_variable(loaded, "concepts") is False
+    assert preset_uses_variable(loaded, "plot.recent") is True
+    assert preset_uses_variable(loaded, "plot.recent:8") is True
+    spaced = loaded.model_copy(deep=True)
+    spaced.context[0].text = "{{plot.recent: 8}}"
+    assert preset_uses_variable(spaced, "plot.recent:8") is True
+
+
+def test_leaf_rejects_multiple_plot_recent_references():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="at most once"):
+        PresetNode(name="dup", text="{{plot.recent}}\n{{plot.recent:4}}")
 
 
 def test_preset_hash_changes_when_tool_rules_moves():

@@ -20,6 +20,29 @@ export type RoundHistoryNode = {
   budget: number | null
 }
 
+const KNOWN_PROMPT_VARIABLES = new Set([
+  'world.name',
+  'round.number',
+  'round.narrative_path',
+  'plot.recent',
+  'player',
+  'concepts',
+  'chat.recent',
+])
+
+const POSITIVE_INT_RE = /^[1-9]\d*$/
+
+/** Whether a parsed variable reference (name + optional `:arg`) is supported. */
+export function isKnownPromptVariable(name: string): boolean {
+  if (KNOWN_PROMPT_VARIABLES.has(name) || name.startsWith('path:')) {
+    return true
+  }
+  if (name.startsWith('plot.recent:')) {
+    return POSITIVE_INT_RE.test(name.slice('plot.recent:'.length).trim())
+  }
+  return false
+}
+
 export function isToolRules(node: PromptTreeNode): boolean {
   return node.kind === 'tool_rules'
 }

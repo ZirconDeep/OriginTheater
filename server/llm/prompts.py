@@ -20,6 +20,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 TRUNCATED_MARK = "\n…（已截断）"
+EMPTY_NARRATIVE = "（尚无正文。）"
+EMPTY_CONVERSATION = "（尚无对话。）"
 # Any opening or closing frame tag, in any case and with optional spacing.
 _FRAME_TAG_RE = re.compile(r"(?i)<\s*(/?)\s*change_set")
 
@@ -75,6 +77,55 @@ class ConceptEntry:
     entity: str | None = None
 
 
+DEFAULT_RECENT_PLOT_ROUNDS = 1
+
+
+@dataclass(frozen=True)
+class PlotRound:
+    round_no: int
+    body: str
+    player_action: str = ""
+
+
+def format_plot_round(entry: PlotRound) -> str:
+    """Format one completed round: heading, optional player action, narrative body."""
+    parts = [f"### 第 {entry.round_no:02d} 轮"]
+    action = entry.player_action.strip()
+    if action:
+        parts.append(f"玩家行动：\n{action}")
+    body = entry.body.strip()
+    if body:
+        parts.append(body)
+    return "\n\n".join(parts)
+
+
+def plot_recent_section(
+    entries: Sequence[PlotRound],
+    *,
+    max_rounds: int = DEFAULT_RECENT_PLOT_ROUNDS,
+    budget: int | None = None,
+) -> tuple[str, bool]:
+    """Render up to ``max_rounds`` newest completed rounds, evicting whole oldest rounds.
+
+    Returns ``(text, truncated_by_budget)``. Exceeding ``max_rounds`` is the
+    requested window rather than budget truncation, so ``truncated_by_budget``
+    is ``True`` only when ``budget`` drops rounds that fit inside ``max_rounds``.
+    """
+    if not entries:
+        if budget is None:
+            return EMPTY_NARRATIVE, False
+        return truncate(EMPTY_NARRATIVE, budget), len(EMPTY_NARRATIVE) > budget
+    pieces = [format_plot_round(entry) for entry in entries[-max_rounds:]]
+    full = "\n\n".join(pieces)
+    if budget is None or len(full) <= budget:
+        return full, False
+    for count in range(len(pieces) - 1, 0, -1):
+        rendered = "\n\n".join(pieces[-count:])
+        if len(rendered) <= budget:
+            return rendered, True
+    return "", True
+
+
 def change_set_message(*, index: int, status: str, paths: Sequence[str]) -> dict:
     """The outcome of a change set as a user-role message in a labelled frame.
 
@@ -115,7 +166,7 @@ def concept_text(concept: ConceptEntry) -> str:
 def conversation_section(exchanges: Sequence[tuple[str, str]], budget: int) -> str:
     """The most recent exchanges that fit the budget, oldest first."""
     if not exchanges:
-        return "（尚无对话。）"
+        return truncate(EMPTY_CONVERSATION, budget) if budget > 0 else ""
     if budget <= 0:
         return ""
     all_pieces: list[str] = []

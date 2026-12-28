@@ -27,11 +27,11 @@ stale_after: "2027-03-31T00:00:00Z"
 - **玩家行动是信息，不是触发，也不是指令**：创作模式剧情页输入的玩家行动不触发导演交互或任何生成，只作为指导剧情发展的信息。它可能改动，属于动态值，放当前输入尾部 `T` 随导演交互发送；不进 `context`、`system` 或轮初固定前缀。沉浸模式由剧情页输入自动触发同一个导演生成入口。
 - **玩家行动与正文同级**：它是剧情轮的正文级文件，存放在 `plot/round-XX/player-action.md`，与 `narrative.md` 同级，由世界 Git 管理，回退、分支、编辑重发随轮恢复；不再是只在请求里的临时触发文本。
 - **玩家行动按未提交文件处理，随下一个正文提交（方案 2）**：创作模式剧情页编辑它后，它是应用自有的未提交草稿，不立即形成节点也不触发导演交互；轮内允许继续修改。草稿一直未提交，直到某个变更集写入本轮 `narrative.md`——该变更集把正文与当时的玩家行动一起批准、应用并提交。每次交互实际使用的玩家行动已记录在 `T` 的 `player_action` 快照里，不依赖文件中间提交；一直没有正文提交时草稿保持未提交，被拒绝或取消时也不随节点提交。两种模式共用这套语义，差异只在触发方式与审批自动与否。
-- **旧轮的玩家行动属于正文**：一个剧情轮结束后，该轮 `player-action.md` 与 `narrative.md` 一并作为正文内容；下一轮的 `context` 最近正文部分发送最近一轮正文及其玩家行动，模型按需读取更早轮次时两者同属正文。
+- **旧轮的玩家行动属于正文**：一个剧情轮结束后，该轮 `player-action.md` 与 `narrative.md` 一并作为正文内容；下一轮的 `context` 最近正文部分通过 `{{plot.recent}}`（无参取最近 1 轮）或 `{{plot.recent:N}}`（取最近 N 轮；默认预设使用 `{{plot.recent:8}}`，无默认字符限制）注入已完成轮次，按时间正序排列，单轮内先轮号标题、再玩家行动（若有）、最后正文；超出轮数窗口或手动设置的字符预算时按整轮从旧到新移出，不自动注入省略提示语，模型按需读取更早轮次时两者同属正文。
 - **请求时记录 `T` 的动态值**：每次交互创建时把当时实际进入 `T` 的值写入该交互的 `user` 事件：`mode` / `text` 沿用既有字段，新增 `player`（玩家角色标识）与 `player_action`（玩家行动快照）。历史投影只读这份请求时记录，不再读取当前玩家指针或当前玩家行动文件，因此不会被之后的变化改写。日志是交互的权威事件源，不保存每份完整请求的重复副本。
 - **非 `assistant` 终态统一补一条结果**：历史投影对 `rejected` 与 `failed`（含 `phase="cancelled"`，以及其他 `model` / `protocol` / `stale` / `commit` / `internal` 失败）在末尾追加一条合成的引擎结果消息 `<engine_outcome status="rejected|cancelled|failed">`，说明本次未以普通回复结束、未应用的变更集没有生效。这是唯一的合成收尾机制，覆盖所有非 `assistant` 终态；它不是原始请求消息，也不写入事件日志。
 - **静态规则属于软件行为定义，放 `system`**：导演人格、统一的导演行为规则、两种模式的规则、概念规则、用户自定义提示词与引擎固定的工具规则同属稳定前缀。`system` 不再按入口拆成两套。
-- **世界快照是数据，不进 `system`**：用户选配的概念/文件引用与最近正文作为独立的 `context` 数据块放在 `system` 之后、历史之前；概念/文件引用在前，正文在后；最近正文含该轮 `narrative.md` 与 `player-action.md`。当前轮可编辑的玩家行动不放这里，放当前输入尾部 `T`。
+- **世界快照是数据，不进 `system`**：用户选配的概念/文件引用与最近正文作为独立的 `context` 数据块放在 `system` 之后、历史之前；概念/文件引用在前，正文在后；最近正文默认取最近 8 个已完成轮次（`{{plot.recent:8}}`），每轮含 `player-action.md`（在前）与 `narrative.md`（在后）。当前轮可编辑的玩家行动不放这里，放当前输入尾部 `T`。
 - **全量概念不再自动注入**：默认预设移除 `已沉淀概念`（`{{concepts}}`）；用户自己用节点/文件引用选择要常驻的概念，其他内容由模型通过 `list` / `read` 自己找。`{{chat.recent}}` 也默认移除，旧对话用尚未淘汰的原始历史或直接读 JSONL。
 - **轮内可能随时变化的动态值不进固定前缀**：当前模式值、当前玩家角色标识、可变的玩家行动与本次导演交互输入放在最后的当前输入尾部。玩家角色指针是运行时选择，可在无生成、无未闭合交互时于同轮内切换或清空，所以不能冻结进轮初快照。模式说明静态进 `system`，当前模式值只进尾部。
 - **前缀整轮稳定**：`system` 与 `context`（用户选配概念/引用、最近正文）在预设、资料不变时整轮保持不变；`history` 稳态只追加已完成交互的原始消息，超预算才从最旧整条移出；当前输入尾部每交互生成并包含玩家行动等动态值。一次交互开始后其消息固定，批准续行不重写前缀或尾部。这与 harness 的“旧消息原样保留、新内容追加末尾”一致。
@@ -99,13 +99,13 @@ ContextPreset
 | 区 | 所有者 | 产物 | 当前配置语义 |
 |---|---|---|---|
 | `system` | 预设节点 + 工具规则节点（缺失/禁用时兜底追加） | 一条 `role: "system"` | 统一的导演行为规则、两种模式规则、概念规则、用户自定义与只读可调位的 `tool_rules` 节点；不再按 `advance` / `chat` 分支 |
-| `context` | 预设节点（原 `user` 组） | 一条世界快照数据消息（独立 `user` 角色数据消息） | 默认顺序：**用户选配的概念/文件引用 → 最近正文**；最近正文含上一轮 `narrative.md` 与该轮 `player-action.md`；不放玩家角色全文（运行时指针只在尾部给标识）、不放当前轮可编辑的玩家行动（在尾部动态给出）、不进 system；`total_budget`（默认 `null` = 不限）约束此区正文 |
+| `context` | 预设节点（原 `user` 组） | 一条世界快照数据消息（独立 `user` 角色数据消息） | 默认顺序：**用户选配的概念/文件引用 → 最近正文**；最近正文默认注入最近 8 个已完成轮次（`{{plot.recent:8}}`，可选正整数 `:N`），单轮内玩家行动在前正文在后，按整轮从旧到新移出，不自动注入省略提示语；不放玩家角色全文（运行时指针只在尾部给标识）、不放当前轮可编辑的玩家行动（在尾部动态给出）、不进 system；`total_budget`（默认 `null` = 不限）约束此区正文 |
 | `history` | 引擎 | 0..n 条原始历史消息（开头可能带一条边界提示） | 无正文模板、无变量；配 `name` / `enabled` / `budget`；见下节 |
 | `input`（非预设） | 引擎 | 一条 `role: "user"` 的当前输入尾部 | 当前模式（`创作模式` / `沉浸模式`）、当前玩家角色标识（只填是哪个，不展开全文）、玩家行动（创作模式剧情页当前内容，可变）、本次交互输入原文；一交互一渲染，尾部固定到该交互结束 |
 
 ### 世界快照 `context`
 
-- 默认内容与顺序：**用户选配的概念/文件引用 → 最近正文**，二者进入该轮时取快照、轮内不刷新；最近正文是最近一个已结束轮的 `narrative.md` + `player-action.md`。当前轮的玩家行动不进 `context`（它可能改，放当前输入尾部）；旧轮玩家行动随正文部分发送。`玩家角色`不再展开全文：当前输入尾部只填运行时指针标识（是哪个角色）；`{{player}}` 变量也只解析为该标识；`已沉淀概念`与`最近对话`移除；静态规则全部移入 `system`。
+- 默认内容与顺序：**用户选配的概念/文件引用 → 最近正文**，二者进入该轮时取快照、轮内不刷新；最近正文默认取最近 8 个已完成轮次（`{{plot.recent:8}}`，无字符限制；若设置节点或总预算则按整轮从旧到新移出），每轮为 `### 第 XX 轮` + `player-action.md`（若有）+ `narrative.md`，不自动注入省略提示语。当前轮的玩家行动不进 `context`（它可能改，放当前输入尾部）；旧轮玩家行动随正文部分发送。`玩家角色`不再展开全文：当前输入尾部只填运行时指针标识（是哪个角色）；`{{player}}` 变量也只解析为该标识（未指定时为 `未指定`）；`已沉淀概念`与`最近对话`移除；静态规则全部移入 `system`。
 - 用户要常驻的概念自己用 `{{path:路径}}` 或后续受控选择器加入 `context`，并受该区预算约束；`{{concepts}}` 与 `{{chat.recent}}` 从默认预设移除（用户显式写入节点时仍可解析），模型需要其他概念时用 `list` / `read` 自行发现。
 - 固定性：`最近正文`与用户选配概念在进入该轮时取快照；轮内被模型修改时，**变更由工具结果与 history 体现**，不刷新快照。提示词规则需说明：快照是轮初资料，当前世界文件以实时 `read` / 工具结果为准。
 - 角色：按语义它不是系统行为指令，不放入 `system`；实现为历史前的独立 `user` 角色数据消息发送。若目标模型端点对开头连续 `user` 消息模板兼容性不好，可作为本轮历史首条用户消息的固定前导；当前实现选择独立数据消息。
@@ -219,7 +219,7 @@ ContextPreset
 
 - 预设与展开：`server/llm/preset.py`（schema v2、`tool_rules` 节点与校验、`HistoryNode`、默认全不限、统一静态导演规则默认预设、`preset_uses_variable`）、`server/llm/prompt_tree.py`（统一 system/context 展开、`tool_rules` 就地渲染与兜底追加、`NodeStats.truncated`、T 渲染、`{{player}}` 仅解析标识）、`server/runtime/presets.py`（v2-only 校验）。
 - 上下文与历史：`server/engine/assembly.py`（轮快照含 history 配置/preset 标识、系统/context/history/T 装配、resume 读日志快照、无旧日志回退）、`server/engine/history.py`（完成交互投影、未回答工具调用闭合、预算选取、边界提示、合成终态）、`server/engine/messages.py` / `generation.py` / `staging.py` / `interaction.py` / `terminal.py` / `tool_calls.py`。
-- 世界层：`server/world/paths.py` / `rounds.py`（`player-action.md` 读写与 `plot.recent` 合并）、`effects.py` / `files/ops.py` / `log_state.py` / `events/constructors.py` / `events/reader.py`（草稿豁免、随正文变更集一次并入、`user` 事件快照字段）。
+- 世界层：`server/world/paths.py` / `rounds.py`（`player-action.md` 读写）、`server/engine/sources.py`（`plot_rounds` 汇总已完成轮次的玩家行动与正文）、`server/llm/prompts.py`（`plot_recent_section` 整轮装填）、`effects.py` / `files/ops.py` / `log_state.py` / `events/constructors.py` / `events/reader.py`（草稿豁免、随正文变更集一次并入、`user` 事件快照字段）。
 - 接口：`server/interface/flow.py` / `views.py`、`server/api/schemas.py` / `prompts.py` / `narrative.py`（玩家行动 GET/PUT、`generations` 仅沉浸、`director/messages` 仅创作、统一 runner、预览三区、`tool_rules_text`、`truncated` 与历史统计）。
 - 前端：`web/src/pages/StoryPage.tsx`（创作保存玩家行动、沉浸自动触发）、`web/src/pages/PromptTreePage.tsx` / `PromptTreeParts.tsx`（系统提示/世界快照/本轮历史三区、节点字符数与上限、只读 `tool_rules` 调位、上限校验报错、分组头 `context` 上限）、`web/src/lib/promptPreset.ts` / `promptTree.ts` / `storyAction.ts`、`web/src/api/client.ts` / `schema.d.ts`。
 - 测试：新增 `server/tests/test_context_tree.py` 与前端 `web/src/lib/storyAction.test.ts`，并更新既有预设、提示词、引擎、API、前端单元测试。

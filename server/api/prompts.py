@@ -201,6 +201,7 @@ def _expand_preview(layout, payload: PromptPreviewRequest):
         player_id=player_id,
         include_concepts=preset_uses_variable(preset, "concepts"),
         include_chat_recent=preset_uses_variable(preset, "chat.recent"),
+        include_plot_recent=preset_uses_variable(preset, "plot.recent"),
     )
 
     needs_history = (

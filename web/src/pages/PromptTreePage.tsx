@@ -17,6 +17,7 @@ import {
   containsToolRules,
   findNode,
   isGroup,
+  isKnownPromptVariable,
   isToolRules,
   removeNode,
   type PromptTreeNode,
@@ -53,26 +54,17 @@ import {
   type ValidationField,
 } from '../api/client'
 
-const VARIABLE_RE = /\{\{\s*([a-zA-Z][\w.]*)(:[^{}]*)?\s*\}\}/g
+const VARIABLE_RE = /\{\{\s*([a-zA-Z][\w.]*)\s*(:[^{}]*)?\s*\}\}/g
 
 const DIAGNOSIS_REASONS: Record<string, string> = {
   path_not_found: '路径不存在或不可读',
   forbidden_path: '该路径不允许引用',
   invalid_path: '路径写法无效',
+  invalid_argument: '变量参数无效',
   not_implemented: '该变量尚未实现',
   unknown_variable: '未知变量',
   no_data: '缺少数据（未选择世界时世界相关变量无法解析）',
 }
-
-const KNOWN_VARIABLES = new Set([
-  'world.name',
-  'round.number',
-  'round.narrative_path',
-  'plot.recent',
-  'player',
-  'concepts',
-  'chat.recent',
-])
 
 const FIELD_LABELS: Array<[RegExp, string]> = [
   [/^system$/, '系统提示组'],
@@ -264,8 +256,7 @@ export function PromptTreePage() {
     const found: string[] = []
     for (const match of editingNode.text.matchAll(VARIABLE_RE)) {
       const name = match[1] + (match[2] ?? '')
-      const known = KNOWN_VARIABLES.has(name) || name.startsWith('path:')
-      if (!known && !found.includes(match[0])) {
+      if (!isKnownPromptVariable(name) && !found.includes(match[0])) {
         found.push(match[0])
       }
     }

@@ -364,7 +364,7 @@ export function NodeEditDialog({
         ) : (
           <>
             <label className="prompt-dialog-text">
-              文本（支持 {'{{plot.recent}}'}、{'{{world.name}}'} 等变量与 {'{{path:相对路径}}'} 引用）
+              文本（支持 {'{{plot.recent:8}}'}、{'{{world.name}}'} 等变量与 {'{{path:相对路径}}'} 引用）
               <textarea
                 rows={12}
                 value={node.text ?? ''}

@@ -36,7 +36,7 @@ def source(**kwargs) -> prompt_tree.DataSource:
         world_name="测试世界",
         round_no=3,
         narrative_path="plot/round-03/narrative.md",
-        narrative="第 2 轮正文。",
+        plot_rounds=(prompts.PlotRound(2, "第 2 轮正文。"),),
         player=None,
         concepts=(),
         conversation=(),
@@ -731,3 +731,107 @@ def test_chat_recent_whitespace_respects_budget_and_duplicate_slot_rejected():
 
     with pytest.raises(ValidationError, match="at most once"):
         leaf("A={{chat.recent}}\nB={{ chat.recent }}", budget=60)
+
+
+def test_plot_recent_without_arg_defaults_to_one_round():
+    entries = tuple(prompts.PlotRound(i, f"第{i}轮正文。", f"第{i}轮行动") for i in range(1, 4))
+    result = expand(make_preset(context=[leaf("{{plot.recent}}")]), src=source(plot_rounds=entries))
+    body = context_of(result)
+    assert "### 第 02 轮" not in body
+    assert "### 第 03 轮" in body
+    assert "已省略" not in body
+    assert "仅保留" not in body
+    assert body.index("玩家行动：\n第3轮行动") < body.index("第3轮正文。")
+    assert result.node_stats[-1].truncated is False
+
+
+def test_plot_recent_eight_rounds_with_action_before_body():
+    entries = tuple(
+        prompts.PlotRound(i, f"第{i}轮正文。", f"第{i}轮行动" if i % 2 == 1 else "")
+        for i in range(1, 11)
+    )
+    result = expand(
+        make_preset(context=[leaf("{{plot.recent:8}}")]), src=source(plot_rounds=entries)
+    )
+    body = context_of(result)
+    assert "### 第 02 轮" not in body
+    assert "### 第 03 轮" in body
+    assert "### 第 10 轮" in body
+    assert "已省略" not in body
+    assert "仅保留" not in body
+    assert body.index("玩家行动：\n第3轮行动") < body.index("第3轮正文。")
+    assert "第4轮正文。" in body
+    assert "第4轮行动" not in body
+    # Window slicing by max_rounds is not budget truncation.
+    stat = result.node_stats[-1]
+    assert stat.truncated is False
+
+
+def test_plot_recent_custom_arg():
+    entries = tuple(prompts.PlotRound(i, f"正文{i}") for i in range(1, 4))
+    result = expand(
+        make_preset(context=[leaf("{{ plot.recent: 2 }}")]), src=source(plot_rounds=entries)
+    )
+    body = context_of(result)
+    assert "### 第 01 轮" not in body
+    assert "### 第 02 轮" in body
+    assert "### 第 03 轮" in body
+    assert "已省略" not in body
+    assert "仅保留" not in body
+
+
+def test_plot_recent_empty_state():
+    result = expand(make_preset(context=[leaf("{{plot.recent:8}}")]), src=source(plot_rounds=()))
+    assert context_of(result) == prompt_tree.EMPTY_NARRATIVE
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["{{plot.recent:0}}", "{{plot.recent:-2}}", "{{plot.recent:abc}}", "{{plot.recent:}}"],
+)
+def test_plot_recent_invalid_argument_drops_with_diagnostic(raw):
+    entries = (prompts.PlotRound(1, "正文1"),)
+    result = expand(make_preset(context=[leaf(f"前[{raw}]后")]), src=source(plot_rounds=entries))
+    assert context_of(result) == "前[]后"
+    assert result.diagnostics and result.diagnostics[0].reason == "invalid_argument"
+
+
+def test_plot_recent_packs_whole_rounds_under_budget_and_duplicate_rejected():
+    from pydantic import ValidationError
+
+    entries = tuple(prompts.PlotRound(i, f"正文{i}" + "细" * 60) for i in range(1, 6))
+    result = expand(
+        make_preset(context=[leaf("最近正文：\n{{plot.recent:5}}", budget=220)]),
+        src=source(plot_rounds=entries),
+    )
+    body = context_of(result)
+    assert "正文5" in body
+    assert "正文1" not in body
+    assert "已省略" not in body
+    assert "仅保留" not in body
+    assert result.node_stats[-1].truncated is True
+
+    tiny = expand(
+        make_preset(context=[leaf("{{plot.recent:5}}")], total_budget=60),
+        src=source(plot_rounds=entries),
+    )
+    assert [message["role"] for message in tiny.messages] == ["system"]
+    assert tiny.context_content == ""
+    assert tiny.node_stats[-1].truncated is True
+    assert tiny.context_warning is True
+
+    with pytest.raises(ValidationError, match="at most once"):
+        leaf("A={{plot.recent}}\nB={{plot.recent:4}}")
+
+
+def test_plot_recent_group_budget_does_not_flag_total_warning():
+    entries = tuple(prompts.PlotRound(i, f"正文{i}" + "细" * 60) for i in range(1, 4))
+    grouped = expand(
+        make_preset(
+            context=[group([leaf("{{plot.recent:3}}")], budget=100)],
+            total_budget=500,
+        ),
+        src=source(plot_rounds=entries),
+    )
+    assert grouped.context_warning is False
+    assert any(stat.truncated for stat in grouped.node_stats)

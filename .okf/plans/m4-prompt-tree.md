@@ -14,7 +14,7 @@ stale_after: "2027-05-31T00:00:00Z"
 - **消息流归属**：预设只决定首两条消息（system + user 初始）的可编辑部分；消息[2]起（模型回复回灌、工具结果、变更集回灌）全部由引擎构造，预设不可触碰。
 - **系统层保留内容**：展开器强制追加、预设不可修改的两段——工具规则段（系统消息末尾，只有规则、没有语法）与本次输入行（用户消息末尾）。
 - **路径变量**：`{{path:相对路径}}`，只读引用世界内单个文件全文。
-- **内置变量**：`{{world.name}}`、`{{round.number}}`、`{{round.narrative_path}}`、`{{plot.recent}}`、`{{player}}`、`{{concepts}}`、`{{chat.recent}}`。
+- **内置变量**：`{{world.name}}`、`{{round.number}}`、`{{round.narrative_path}}`、`{{plot.recent}}`（无参取最近 1 轮；支持可选正整数参数 `{{plot.recent:N}}` 取最近 N 轮，默认预设使用 `{{plot.recent:8}}`）、`{{player}}`、`{{concepts}}`、`{{chat.recent}}`。
 
 现状（2026-11-10）：生成上下文由 `server/llm/prompts.py` 的两个固定模板（`advance-v3`/`chat-v3`）装配，`engine/generation.py:_assemble` 调用 `advance_messages`/`chat_messages`；`model_reply.prompt` 已记录 `{id, hash}`；无任何用户可编辑的提示词界面。
 

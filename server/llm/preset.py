@@ -84,6 +84,11 @@ class PresetNode(BaseModel):
             > 1
         ):
             raise ValueError("a node may reference {{chat.recent}} at most once")
+        elif (
+            sum(1 for match in VARIABLE_RE.finditer(self.text) if match.group(1) == "plot.recent")
+            > 1
+        ):
+            raise ValueError("a node may reference {{plot.recent}} at most once")
         return self
 
     def iter_ids(self):
@@ -203,7 +208,7 @@ def _build_default_preset() -> PromptPreset:
         node("概念规则", prompts.CONCEPT_RULES),
         PresetNode(name=DEFAULT_TOOL_RULES_NAME, kind=TOOL_RULES_KIND, text=""),
     ]
-    context = [node("最近正文", "最近正文：\n{{plot.recent}}")]
+    context = [node("最近正文", "最近正文：\n{{plot.recent:8}}")]
     return PromptPreset(system=system, context=context, history=HistoryNode())
 
 
@@ -251,7 +256,9 @@ def preset_uses_variable(preset: PromptPreset, name: str) -> bool:
                 continue
             if node.text is not None:
                 for match in VARIABLE_RE.finditer(node.text):
-                    if match.group(1) + (match.group(2) or "") == name:
+                    arg = match.group(2)
+                    full = match.group(1) + (":" + arg[1:].strip() if arg else "")
+                    if full == name or (":" not in name and match.group(1) == name):
                         return True
             elif walk(node.children or []):
                 return True

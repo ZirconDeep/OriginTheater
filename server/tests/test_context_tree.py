@@ -1618,6 +1618,7 @@ def test_new_round_request_is_only_system_context_and_t_with_latest_narrative(la
 
     fresh = calls[before]
     assert [message["role"] for message in fresh] == ["system", "user", "user"]
+    assert "第1轮正文" in fresh[1]["content"]
     assert "第2轮正文" in fresh[1]["content"]
-    assert "第1轮正文" not in fresh[1]["content"]
+    assert fresh[1]["content"].index("第1轮正文") < fresh[1]["content"].index("第2轮正文")
     assert "第三轮聊聊" in fresh[2]["content"]
