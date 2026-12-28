@@ -14,11 +14,13 @@ from server.world.files.paths import (
     _is_alias,
     _same_path_key,
     contained_dir,
+    contained_file,
     external_candidate,
     granted_path,
+    is_director_log_path,
     read_world_text,
 )
-from server.world.paths import PLOT_DIR
+from server.world.paths import DIRECTOR_LOG_FILE, PLOT_DIR
 
 READ_CHAR_LIMIT = 8000
 
@@ -227,6 +229,7 @@ def tool_read(
     limit: int | None = None,
     char_offset: int = 0,
     max_chars: int | None = None,
+    allow_director_log: bool = False,
 ) -> tuple[str | None, str | None]:
     """A read tool result: one page of lines, or a reason it failed.
 
@@ -235,7 +238,8 @@ def tool_read(
     in the log, and its last line says where to continue, so the model can
     still edit what it saw and read on. An absolute path is only served from
     an author-granted directory; otherwise the reason tells the model the
-    author has to grant it.
+    author has to grant it. Round ``director.jsonl`` logs are rejected unless
+    ``allow_director_log`` is enabled.
     """
     if external_candidate(path) is not None:
         resolved = granted_path(roots, path)
@@ -250,6 +254,12 @@ def tool_read(
         except UnicodeDecodeError:
             return None, "file is not readable"
     else:
+        if not allow_director_log:
+            resolved = contained_file(world_dir, path)
+            if resolved is not None and is_director_log_path(
+                resolved.relative_to(world_dir.resolve()).as_posix()
+            ):
+                return None, "reading director.jsonl is disabled"
         content = read_world_text(world_dir, path)
         if content is None:
             return None, "file does not exist"
@@ -276,18 +286,33 @@ def _validate_depth(depth: int | None) -> int | None:
     return depth
 
 
-def _list_children(directory: Path) -> list[Path]:
+def _is_hidden_director_log(child: Path, *, plot_root: Path | None) -> bool:
+    return (
+        plot_root is not None
+        and not child.is_dir()
+        and _same_path_key(child.name, DIRECTOR_LOG_FILE)
+        and child.parent.is_relative_to(plot_root)
+    )
+
+
+def _list_children(directory: Path, *, plot_root: Path | None = None) -> list[Path]:
     raw_children = sorted(directory.iterdir(), key=lambda child: child.name)
     return [
-        child for child in raw_children if not child.name.startswith(".") and not _is_alias(child)
+        child
+        for child in raw_children
+        if not child.name.startswith(".")
+        and not _is_alias(child)
+        and not _is_hidden_director_log(child, plot_root=plot_root)
     ]
 
 
-def _count_children(directory: Path) -> int:
+def _count_children(directory: Path, *, plot_root: Path | None = None) -> int:
     return sum(
         1
         for child in directory.iterdir()
-        if not child.name.startswith(".") and not _is_alias(child)
+        if not child.name.startswith(".")
+        and not _is_alias(child)
+        and not _is_hidden_director_log(child, plot_root=plot_root)
     )
 
 
@@ -421,8 +446,9 @@ def _append_tree(
     max_depth: int | None,
     collapse_plot: bool,
     indent: str = "",
+    plot_root: Path | None = None,
 ) -> None:
-    for child in _list_children(directory):
+    for child in _list_children(directory, plot_root=plot_root):
         if not child.is_dir():
             lines.append(f"{indent}{_format_file_entry(child)}")
             continue
@@ -437,9 +463,10 @@ def _append_tree(
                 max_depth=max_depth,
                 collapse_plot=collapse_plot,
                 indent=indent + "  ",
+                plot_root=plot_root,
             )
             continue
-        count = _count_children(child)
+        count = _count_children(child, plot_root=plot_root)
         if count > 0:
             lines.append(f"{indent}{child.name}/（{count} 项）")
         else:
@@ -452,6 +479,7 @@ def tool_list(
     roots: Sequence[Path] = (),
     *,
     depth: int | None = None,
+    allow_director_log: bool = False,
 ) -> tuple[tuple[str, ...], str | None]:
     """A directory tree as 2-space-indented entries, or a failure reason.
 
@@ -459,8 +487,9 @@ def tool_list(
     ``depth`` (e.g. ``1``) to stop earlier. Listing the world root collapses
     top-level ``plot/`` to its entry count so rounds do not drown concept
     directories. There is no entry count limit, and Markdown files include
-    best-effort frontmatter metadata. Hidden entries and aliases are skipped.
-    An absolute path is only listed when a grant covers it.
+    best-effort frontmatter metadata. Hidden entries, aliases, and (unless
+    ``allow_director_log`` is enabled) round ``director.jsonl`` logs are
+    skipped. An absolute path is only listed when a grant covers it.
     """
     try:
         max_depth = _validate_depth(depth)
@@ -479,6 +508,9 @@ def tool_list(
         if directory is None:
             return (), "directory does not exist"
 
+    plot_root = (
+        world_dir.resolve() / PLOT_DIR if (not is_external and not allow_director_log) else None
+    )
     try:
         collapse_plot = (not is_external) and (directory == world_dir.resolve())
         lines: list[str] = []
@@ -488,6 +520,7 @@ def tool_list(
             depth=1,
             max_depth=max_depth,
             collapse_plot=collapse_plot,
+            plot_root=plot_root,
         )
     except OSError:
         return (), "directory is not readable"

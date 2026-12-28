@@ -158,14 +158,15 @@ def completed_interactions(
     return result
 
 
-def boundary_note(evicted: int, log_path: str) -> dict:
+def boundary_note(evicted: int, log_path: str | None = None) -> dict:
     """The ephemeral note placed before retained history after an eviction."""
+    log_line = f"完整原始日志：{log_path}\n" if log_path else ""
     return {
         "role": "user",
         "content": (
             "<engine_history_note>\n"
             f"本轮较早的 {evicted} 条已完成交互已移出直接上下文（超出本轮历史预算）。\n"
-            f"完整原始日志：{log_path}\n"
+            f"{log_line}"
             "直接上下文中的历史只是当时的记录；当前世界状态以最新正文与世界文件"
             "（实时 read / 工具结果）为准。\n"
             "</engine_history_note>"
@@ -208,7 +209,11 @@ def select_history(
     selection.evicted = len(completed) - len(retained)
     selection.chars = used
     if selection.evicted:
-        log_path = rounds.round_relative_path(round_no, DIRECTOR_LOG_FILE)
+        log_path = (
+            rounds.round_relative_path(round_no, DIRECTOR_LOG_FILE)
+            if history.allow_director_log
+            else None
+        )
         selection.messages.append(boundary_note(selection.evicted, log_path))
     for projection in retained:
         selection.messages.extend(projection)

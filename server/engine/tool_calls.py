@@ -170,6 +170,7 @@ class ToolExecutor:
                 limit=read.limit,
                 char_offset=read.char_offset,
                 max_chars=read.max_chars,
+                allow_director_log=state.allow_director_log,
             )
             outcome = files.format_read_result(read.path, content, error, offset=read.offset)
             self._tool_event(
@@ -207,6 +208,7 @@ class ToolExecutor:
                 listing.path,
                 request.ctx.grants,
                 depth=listing.depth,
+                allow_director_log=state.allow_director_log,
             )
             outcome = files.format_list_result(listing.path, entries, error, depth=listing.depth)
             self._tool_event(
@@ -281,6 +283,7 @@ class ToolExecutor:
             interaction_id=request.interaction_id,
             round=request.round_no,
             cancel=handle.cancel_event,
+            allow_director_log=state.allow_director_log,
         )
         error: str | None = None
         plugin_output: object = None

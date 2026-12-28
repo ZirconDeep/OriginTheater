@@ -525,6 +525,45 @@ def test_the_context_names_the_round_and_its_interaction(
     assert seen["settings"] == {}
 
 
+@pytest.mark.parametrize("allow", [False, True])
+def test_a_round_button_reads_the_director_log_only_when_the_round_froze_it(
+    loaded: DataLayout, tmp_path: Path, client_for, allow: bool
+):
+    seen = {}
+
+    async def run(ctx):
+        seen["read"] = ctx.read("plot/round-01/director.jsonl")
+        return "好了"
+
+    client, world = world_with_round(
+        client_for, loaded, tmp_path, button_plugin(handlers={"run": run})
+    )
+    log = world_dir(loaded, world) / "plot" / "round-01" / "director.jsonl"
+    lines = log.read_text(encoding="utf-8").splitlines()
+    index = next(
+        number
+        for number, line in enumerate(lines)
+        if ev.event_type(json.loads(line)) == ev.USER
+    )
+    frozen = json.loads(lines[index])
+    frozen["history_allow_director_log"] = allow
+    lines[index] = json.dumps(frozen, ensure_ascii=False)
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    response = client.post(
+        "/api/plugins/image/actions/run",
+        json={"world_id": world["id"], "round": 1, "arguments": {}},
+        headers=ORIGIN,
+    )
+
+    assert response.status_code == 200, response.text
+    if allow:
+        assert seen["read"][1] is None
+        assert "history_allow_director_log" in seen["read"][0]
+    else:
+        assert seen["read"] == (None, "reading director.jsonl is disabled")
+
+
 def _gated_handler(started: threading.Event, release: threading.Event, seconds: float = 5):
     """A handler that blocks on its own thread-safe gate, like a slow backend."""
 

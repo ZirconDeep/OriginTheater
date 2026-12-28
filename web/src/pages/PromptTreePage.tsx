@@ -77,6 +77,7 @@ const FIELD_LABELS: Array<[RegExp, string]> = [
   [/^history\.name$/, '本轮历史名称'],
   [/^history\.budget$/, '本轮历史预算'],
   [/^history\.enabled$/, '本轮历史开关'],
+  [/^history\.allow_director_log$/, '允许读取系统日志'],
   [/^total_budget$/, '总预算'],
   [/^preset_id$/, '预设标识'],
   [/^schema_version$/, '版本'],

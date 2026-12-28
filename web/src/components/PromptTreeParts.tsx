@@ -573,13 +573,22 @@ export function HistoryEditDialog({
             />
             启用
           </label>
+          <label className="prompt-dialog-check">
+            <input
+              type="checkbox"
+              checked={node.allow_director_log}
+              disabled={disabled}
+              onChange={(event) => onChange({ allow_director_log: event.target.checked })}
+            />
+            允许模型读取系统日志（director.jsonl）
+          </label>
         </div>
         {!budgetValid ? (
           <p className="prompt-tree-error prompt-dialog-note">历史上限必须是正整数或留空</p>
         ) : null}
 
         <p className="prompt-dialog-note">
-          本轮历史由引擎填充同一剧情轮内已完成交互的原始消息，按紧凑 JSON 字符数上限移出最旧整条；没有可编辑正文或子节点，也不能拖动。
+          本轮历史由引擎填充同一剧情轮内已完成交互的原始消息，按紧凑 JSON 字符数上限移出最旧整条；没有可编辑正文或子节点，也不能拖动。关闭读取系统日志（默认）时，list/read（含子代理）会隐藏并拒绝 plot/round-XX/director.jsonl。
         </p>
       </div>
     </div>

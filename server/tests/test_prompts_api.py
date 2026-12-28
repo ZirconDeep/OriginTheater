@@ -543,7 +543,16 @@ def test_preview_reports_history_eviction(client, layout):
     notes = [m for m in body["messages"] if "<engine_history_note>" in m.get("content", "")]
     assert len(notes) == 1
     assert "1 条" in notes[0]["content"]
-    assert "plot/round-01/director.jsonl" in notes[0]["content"]
+    assert "plot/round-01/director.jsonl" not in notes[0]["content"]
+
+    preset["history"]["allow_director_log"] = True
+    client.put("/api/prompts", json=preset)
+    body_allowed = client.post("/api/prompts/preview", json={"world_id": identity}).json()
+    notes_allowed = [
+        m for m in body_allowed["messages"] if "<engine_history_note>" in m.get("content", "")
+    ]
+    assert len(notes_allowed) == 1
+    assert "plot/round-01/director.jsonl" in notes_allowed[0]["content"]
 
 
 def test_preview_tool_rules_node_renders_once_and_follows_position(client, layout):

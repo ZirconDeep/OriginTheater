@@ -395,9 +395,17 @@ def test_history_budget_keeps_contiguous_newest_suffix_and_prepends_ephemeral_no
     assert selected.messages[0]["role"] == "user"
     assert "<engine_history_note>" in selected.messages[0]["content"]
     assert "2 条" in selected.messages[0]["content"]
-    assert "plot/round-01/director.jsonl" in selected.messages[0]["content"]
+    assert "plot/round-01/director.jsonl" not in selected.messages[0]["content"]
     assert selected.messages[1:] == projections[2]
     assert selected.chars == costs[2]
+
+    allowed = history.select_history(
+        HistoryNode(budget=budget, allow_director_log=True),
+        world,
+        round_no=1,
+        exclude_interaction_id="current",
+    )
+    assert "plot/round-01/director.jsonl" in allowed.messages[0]["content"]
 
     # Ephemeral: not written to the log and recomputed on every request.
     assert all(
@@ -1622,3 +1630,64 @@ def test_new_round_request_is_only_system_context_and_t_with_latest_narrative(la
     assert "第2轮正文" in fresh[1]["content"]
     assert fresh[1]["content"].index("第1轮正文") < fresh[1]["content"].index("第2轮正文")
     assert "第三轮聊聊" in fresh[2]["content"]
+
+
+async def test_runner_respects_history_allow_director_log_snapshot(tmp_path):
+    for allow, expected_ok in ((False, False), (True, True)):
+        sub = tmp_path / ("allow" if allow else "deny")
+        sub.mkdir()
+        world = loop.make_world(sub)
+        preset = default_preset().model_copy(deep=True)
+        preset.history.allow_director_log = allow
+
+        def reply_fn(messages):
+            if any(m["role"] == "tool" for m in messages):
+                return "完成。"
+            return loop.native_reply(
+                [("read", {"path": "plot/round-01/director.jsonl"})]
+            )
+
+        client = loop.ScriptedClient([reply_fn, "完成。"])
+        runner = loop.GenerationRunner(
+            loop.WorldLocks(),
+            client_factory=lambda profile, c=client: c,
+            preset_loader=lambda p=preset: p,
+        )
+        ctx = loop.make_context(world)
+        await loop.generate(runner, ctx, trigger={"type": "continue", "text": None})
+        tool_results = [
+            e for e in loop.events_of(world) if ev.event_type(e) == ev.TOOL_RESULT
+        ]
+        assert len(tool_results) == 1
+        assert tool_results[0]["ok"] is expected_ok
+        if not expected_ok:
+            assert tool_results[0]["error"] == "reading director.jsonl is disabled"
+
+
+async def test_a_round_keeps_the_switch_it_started_with(tmp_path):
+    world = loop.make_world(tmp_path)
+    preset = default_preset().model_copy(deep=True)
+    preset.history.allow_director_log = False
+    client = loop.ScriptedClient(
+        [
+            loop.native_reply([("read", {"path": "plot/round-01/director.jsonl"})]),
+            "完成。",
+            loop.native_reply([("read", {"path": "plot/round-01/director.jsonl"})]),
+            "完成。",
+        ]
+    )
+    runner = loop.GenerationRunner(
+        loop.WorldLocks(),
+        client_factory=lambda profile: client,
+        preset_loader=lambda: preset,
+    )
+    ctx = loop.make_context(world)
+    await loop.generate(runner, ctx, trigger={"type": "continue", "text": None})
+
+    # The author turns it on mid-round: the round keeps what it froze.
+    preset.history.allow_director_log = True
+    await loop.generate(runner, ctx, trigger={"type": "continue", "text": None})
+
+    tool_results = [e for e in loop.events_of(world) if ev.event_type(e) == ev.TOOL_RESULT]
+    assert [result["ok"] for result in tool_results] == [False, False]
+    assert tool_results[1]["error"] == "reading director.jsonl is disabled"

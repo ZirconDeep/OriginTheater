@@ -8,7 +8,7 @@ import stat
 from collections.abc import Sequence
 from pathlib import Path
 
-from server.world.paths import INDEX_FILE, PLOT_DIR, path_key
+from server.world.paths import DIRECTOR_LOG_FILE, INDEX_FILE, PLOT_DIR, path_key
 
 _WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:/")
 
@@ -91,6 +91,11 @@ def is_index_path(path: str) -> bool:
 def is_exact_index_path(path: str) -> bool:
     """Whether ``path`` names a navigation ``index.md`` with exact lowercase spelling."""
     return not _is_plot_path(path) and path.rsplit("/", 1)[-1] == INDEX_FILE
+
+
+def is_director_log_path(path: str) -> bool:
+    """Whether ``path`` names a round's ``director.jsonl`` inside ``plot/``."""
+    return _is_plot_path(path) and _same_path_key(path.rsplit("/", 1)[-1], DIRECTOR_LOG_FILE)
 
 
 def _is_alias(path: Path) -> bool:

@@ -1020,6 +1020,11 @@ export interface components {
             enabled: boolean;
             /** Budget */
             budget?: number | null;
+            /**
+             * Allow Director Log
+             * @default false
+             */
+            allow_director_log?: boolean;
         };
         /**
          * HistoryNodePayload

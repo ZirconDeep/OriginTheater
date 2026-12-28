@@ -85,6 +85,8 @@ def test_history_defaults_and_budget_validation():
     assert node.name == DEFAULT_HISTORY_NAME == "本轮历史"
     assert node.enabled is True
     assert node.budget is DEFAULT_HISTORY_BUDGET is None
+    assert node.allow_director_log is False
+    assert HistoryNode(allow_director_log=True).allow_director_log is True
     assert HistoryNode(budget=16000).budget == 16000
     assert HistoryNode(budget=None).budget is None
     with pytest.raises(ValidationError):
@@ -136,6 +138,7 @@ def test_default_preset_is_v2_and_has_the_new_regions():
     assert preset.history.name == "本轮历史"
     assert preset.history.enabled is True
     assert preset.history.budget is None
+    assert preset.history.allow_director_log is False
     # No entry filtering exists any more.
     for node in preset.system:
         assert not hasattr(node, "entries")
@@ -463,6 +466,14 @@ def test_preset_hash_changes_when_tool_rules_moves():
     rules = moved.system.pop()
     moved.system.insert(0, rules)
     assert preset_hash(moved) != baseline
+
+
+def test_preset_hash_changes_when_allow_director_log_toggles():
+    preset = default_preset()
+    baseline = preset_hash(preset)
+    toggled = preset.model_copy(deep=True)
+    toggled.history.allow_director_log = True
+    assert preset_hash(toggled) != baseline
 
 
 def test_v1_preset_file_is_rejected_as_unsupported_version(layout):

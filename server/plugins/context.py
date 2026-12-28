@@ -42,6 +42,7 @@ class Context:
     commit_hash: str | None = None
     narrative: str | None = None
     roots: tuple[Path, ...] = ()
+    allow_director_log: bool = False
     # Who may this call ask for help, and how deep in a chain of calls it is.
     _host: Any = field(default=None, repr=False, compare=False)
     _depth: int = field(default=0, repr=False, compare=False)
@@ -85,13 +86,20 @@ class Context:
             limit=limit,
             char_offset=char_offset,
             max_chars=max_chars,
+            allow_director_log=self.allow_director_log,
         )
 
     def list(
         self, path: str = ".", *, depth: int | None = None
     ) -> tuple[tuple[str, ...], str | None]:
         """A directory tree (unlimited depth by default), or a reason it could not be listed."""
-        return world_files.tool_list(self.world_dir, path, self.roots, depth=depth)
+        return world_files.tool_list(
+            self.world_dir,
+            path,
+            self.roots,
+            depth=depth,
+            allow_director_log=self.allow_director_log,
+        )
 
     async def call(
         self, plugin_id: str, action: str, *, arguments: dict | None = None

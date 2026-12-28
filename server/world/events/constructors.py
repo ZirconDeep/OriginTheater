@@ -132,7 +132,11 @@ def validate_event(event: dict) -> bool:
         if not isinstance(event["history_enabled"], bool):
             return False
         budget = event["history_budget"]
-        return budget is None or (_is_int(budget) and budget > 0)
+        if budget is not None and not (_is_int(budget) and budget > 0):
+            return False
+        return "history_allow_director_log" not in event or isinstance(
+            event["history_allow_director_log"], bool
+        )
     parent = event.get("in_reply_to")
     if not isinstance(parent, str) or not parent:
         return False
@@ -253,6 +257,7 @@ def user_event(
     context_snapshot: str = "",
     history_enabled: bool = True,
     history_budget: int | None = 16000,
+    history_allow_director_log: bool = False,
     preset_id: str = "",
     preset_hash: str = "",
 ) -> dict:
@@ -277,6 +282,7 @@ def user_event(
             "context_snapshot": context_snapshot,
             "history_enabled": history_enabled,
             "history_budget": history_budget,
+            "history_allow_director_log": history_allow_director_log,
             "preset_id": preset_id,
             "preset_hash": preset_hash,
         }

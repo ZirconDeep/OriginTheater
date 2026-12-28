@@ -25,6 +25,7 @@ class ToolScope:
     interaction_id: str
     round: int
     cancel: asyncio.Event
+    allow_director_log: bool = False
 
 
 @dataclass(frozen=True)

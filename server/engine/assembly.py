@@ -56,6 +56,7 @@ class RoundSnapshot:
     history_budget: int | None
     preset_id: str
     preset_hash: str
+    history_allow_director_log: bool = False
 
 
 def _snapshot_from_user_event(event: dict) -> RoundSnapshot:
@@ -63,12 +64,15 @@ def _snapshot_from_user_event(event: dict) -> RoundSnapshot:
     context = event["context_snapshot"]
     history_enabled = event["history_enabled"]
     history_budget = event["history_budget"]
+    history_allow_director_log = event.get("history_allow_director_log", False)
     preset_id = event["preset_id"]
     preset_hash_value = event["preset_hash"]
     if not isinstance(system, str) or not isinstance(context, str):
         raise ValueError("user event snapshot text must be a string")
     if not isinstance(history_enabled, bool):
         raise ValueError("user event history_enabled must be a boolean")
+    if not isinstance(history_allow_director_log, bool):
+        raise ValueError("user event history_allow_director_log must be a boolean")
     if history_budget is not None and (
         not isinstance(history_budget, int)
         or isinstance(history_budget, bool)
@@ -82,6 +86,7 @@ def _snapshot_from_user_event(event: dict) -> RoundSnapshot:
         context=context,
         history_enabled=history_enabled,
         history_budget=history_budget,
+        history_allow_director_log=history_allow_director_log,
         preset_id=preset_id,
         preset_hash=preset_hash_value,
     )
@@ -123,6 +128,7 @@ class Assembly:
             context=expansion.context_content,
             history_enabled=preset.history.enabled,
             history_budget=preset.history.budget,
+            history_allow_director_log=preset.history.allow_director_log,
             preset_id=preset.preset_id,
             preset_hash=preset_hash(preset),
         )
@@ -161,6 +167,7 @@ class Assembly:
         history_node = HistoryNode(
             enabled=snapshot.history_enabled,
             budget=snapshot.history_budget,
+            allow_director_log=snapshot.history_allow_director_log,
         )
         selected = history.select_history(
             history_node,
@@ -184,6 +191,7 @@ class Assembly:
         state = LoopState(messages=assembled)
         state.preset_id = snapshot.preset_id
         state.preset_hash = snapshot.preset_hash
+        state.allow_director_log = snapshot.history_allow_director_log
         return state
 
     def replay(self, request: Request, state: LoopState) -> None:

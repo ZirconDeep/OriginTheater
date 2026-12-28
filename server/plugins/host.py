@@ -58,6 +58,7 @@ from server.tool_contract import PluginTool, PluginToolError, ToolScope
 from server.world import loader as world_loader
 from server.world import revision
 from server.world.errors import WorldNotFound
+from server.world.events import USER, event_type, round_events_cached
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,14 @@ __all__ = [
 # Every host that is alive. The server asks them all to stop when it shuts
 # down, and it does not know which app holds which.
 _live_hosts: weakref.WeakSet[PluginHost] = weakref.WeakSet()
+
+
+def _round_allows_director_log(world_dir: Path, round_no: int) -> bool:
+    """The value the round froze on its first user event; False when it has none."""
+    for _index, event in round_events_cached(world_dir, round_no):
+        if event_type(event) == USER:
+            return bool(event.get("history_allow_director_log", False))
+    return False
 
 
 class PluginHost:
@@ -322,6 +331,7 @@ class PluginHost:
         commit_hash: str | None,
         narrative: str | None,
         staging: MediaStaging | None = None,
+        allow_director_log: bool = False,
     ) -> Context:
         return Context(
             plugin_id=plugin.id,
@@ -335,6 +345,7 @@ class PluginHost:
             commit_hash=commit_hash,
             narrative=narrative,
             roots=() if round_number == 0 else grants.roots_for(self.layout, world_id),
+            allow_director_log=allow_director_log,
             _host=self,
             _staging=staging,
         )
@@ -363,6 +374,7 @@ class PluginHost:
                     commit_hash=None,
                     narrative=narrative,
                     staging=staging,
+                    allow_director_log=scope.allow_director_log,
                 )
 
             self._tool_cancels.add(scope.cancel)
@@ -458,6 +470,7 @@ class PluginHost:
                     "interaction_id": None,
                     "commit_hash": None,
                     "narrative": None,
+                    "allow_director_log": False,
                 }
             else:
 
@@ -469,6 +482,9 @@ class PluginHost:
                     loaded_facts = round_facts(path, round_number)
                     if loaded_facts["narrative"] is None:
                         raise Unavailable("round_not_found")
+                    loaded_facts["allow_director_log"] = _round_allows_director_log(
+                        path, round_number
+                    )
                     return path, loaded_facts
 
                 opened_path, facts = await asyncio.to_thread(load_target)
@@ -488,6 +504,7 @@ class PluginHost:
                         commit_hash=facts["commit_hash"],
                         narrative=facts["narrative"],
                         staging=staging,
+                        allow_director_log=facts["allow_director_log"],
                     )
 
                 ctx = await asyncio.to_thread(build_context)
@@ -591,6 +608,7 @@ class PluginHost:
             commit_hash=caller.commit_hash,
             narrative=caller.narrative,
             roots=caller.roots,
+            allow_director_log=caller.allow_director_log,
             _host=self,
             _depth=caller._depth + 1,
             _staging=caller._staging,

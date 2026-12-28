@@ -58,6 +58,7 @@ GUARD_KEYS = {
         "context_snapshot",
         "event",
         "event_id",
+        "history_allow_director_log",
         "history_budget",
         "history_enabled",
         "interaction_id",
@@ -178,7 +179,7 @@ IGNORED = ("prompt",)
 #: Change it only together with a decision that changes what the loop logs; to
 #: recompute, print ``log_digests(world)`` on a build you trust.
 GUARD_LOG_DIGESTS = [
-    "68170da59dda028a",
+    "1c017be86dcce66c",
     "1ad42a8d81de90d8",
     "cda052b01d2e4691",
     "d8f6b2d3d44b2d05",
@@ -1414,3 +1415,56 @@ def test_host_cancel_all_signals_in_flight_tool_actions(tmp_path: Path):
         assert saw_cancel.is_set()
 
     asyncio.run(exercise())
+
+
+def test_plugin_context_respects_allow_director_log(tmp_path: Path):
+    from server.plugins.host import PluginHost
+    from server.runtime.dirs import DataLayout
+
+    layout = DataLayout(root=tmp_path / "data")
+    layout.ensure()
+    world = loop.make_world(tmp_path)
+    rdir = world / "plot" / "round-01"
+    rdir.mkdir(parents=True, exist_ok=True)
+    (rdir / "director.jsonl").write_text('{"event":"user"}\n', encoding="utf-8")
+
+    seen: list[tuple[bool, tuple[str, ...], str | None, str | None]] = []
+
+    def register(host):
+        async def run(ctx):
+            entries, _ = ctx.list("plot")
+            text, err = ctx.read("plot/round-01/director.jsonl")
+            seen.append((ctx.allow_director_log, entries, text, err))
+            return "ok"
+
+        host.action(
+            "probe",
+            handler=run,
+            tool=host.Tool(description="probe", parameters={"type": "object", "properties": {}}),
+        )
+
+    plugin_mod = type(
+        "fake_probe", (), {"__name__": "fake_probe", "register": staticmethod(register)}
+    )
+    host = PluginHost(layout, sources=[plugin_mod])
+    tool = host.tool_registry()["probe__probe"]
+
+    async def exercise():
+        for allow in (False, True):
+            scope = ToolScope(
+                world_id="w1",
+                world_dir=world,
+                interaction_id="a" * 32,
+                round=1,
+                cancel=asyncio.Event(),
+                allow_director_log=allow,
+            )
+            assert await tool.run({}, scope) == "ok"
+
+    asyncio.run(exercise())
+    assert seen[0][0] is False
+    assert not any("director.jsonl" in line for line in seen[0][1])
+    assert seen[0][2] is None and seen[0][3] == "reading director.jsonl is disabled"
+    assert seen[1][0] is True
+    assert any("director.jsonl" in line for line in seen[1][1])
+    assert seen[1][2] is not None and '{"event":"user"}' in seen[1][2]

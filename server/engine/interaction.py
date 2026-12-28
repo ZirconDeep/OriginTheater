@@ -96,6 +96,7 @@ class LoopState:
     # The preset identity behind the assembled prefix; recorded on every model_reply.
     preset_id: str | None = None
     preset_hash: str | None = None
+    allow_director_log: bool = False
     step: int = 0
     seq: int = 1
     # The number of change sets approved so far. Both the live loop and the

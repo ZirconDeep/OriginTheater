@@ -1213,3 +1213,58 @@ def test_read_and_list_result_formatting_is_shared():
         "list nowhere: directory does not exist",
         "directory does not exist",
     )
+
+
+def test_director_log_is_hidden_and_refused_unless_allowed(tmp_path: Path):
+    world = tmp_path / "world"
+    rdir = world / "plot" / "round-01"
+    rdir.mkdir(parents=True)
+    (rdir / "narrative.md").write_text("正文", encoding="utf-8")
+    (rdir / "director.jsonl").write_text('{"event":"user"}\n', encoding="utf-8")
+    (world / "director.jsonl").write_text("普通同名文件", encoding="utf-8")
+
+    # Default: hidden from plot tree and counts, refused on read; root namesake unaffected.
+    entries, err = files.tool_list(world, "plot")
+    assert err is None
+    assert "director.jsonl" not in "\n".join(entries)
+    collapsed, err = files.tool_list(world, "plot", depth=1)
+    assert err is None
+    assert collapsed == ("round-01/（1 项）",)
+    assert files.tool_read(world, "plot/round-01/director.jsonl") == (
+        None,
+        "reading director.jsonl is disabled",
+    )
+    if os.name == "nt":
+        # The host folds case, so this spelling names the log written above.
+        (rdir / "DIRECTOR.JSONL").write_text('{"event":"user"}\n', encoding="utf-8")
+        assert files.tool_read(world, "plot/round-01/DIRECTOR.JSONL") == (
+            None,
+            "reading director.jsonl is disabled",
+        )
+    assert files.tool_read(world, "director.jsonl") == ("普通同名文件", None)
+
+    # Allowed: listed, counted, and readable.
+    entries_on, err = files.tool_list(world, "plot", allow_director_log=True)
+    assert err is None
+    assert any("director.jsonl" in line for line in entries_on)
+    collapsed_on, err = files.tool_list(world, "plot", depth=1, allow_director_log=True)
+    assert err is None
+    assert collapsed_on == ("round-01/（2 项）",)
+    content, err = files.tool_read(world, "plot/round-01/director.jsonl", allow_director_log=True)
+    assert err is None
+    assert content is not None and '{"event":"user"}' in content
+
+
+def test_a_director_log_is_refused_only_when_it_is_there(tmp_path: Path):
+    world = tmp_path / "world"
+    rdir = world / "plot" / "round-01"
+    rdir.mkdir(parents=True)
+    (rdir / "director.jsonl").write_text('{"event":"user"}\n', encoding="utf-8")
+
+    # The refusal names the file on disk: a log that exists is refused by its
+    # resolved path, one that does not is simply absent.
+    assert files.tool_read(world, "plot/round-01/director.jsonl") == (
+        None,
+        "reading director.jsonl is disabled",
+    )
+    assert files.tool_read(world, "plot/round-02/director.jsonl") == (None, "file does not exist")

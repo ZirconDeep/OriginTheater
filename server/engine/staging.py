@@ -48,6 +48,7 @@ class Staging:
                 context_snapshot=snapshot.context,
                 history_enabled=snapshot.history_enabled,
                 history_budget=snapshot.history_budget,
+                history_allow_director_log=snapshot.history_allow_director_log,
                 preset_id=snapshot.preset_id,
                 preset_hash=snapshot.preset_hash,
             )

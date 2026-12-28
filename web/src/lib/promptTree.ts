@@ -18,6 +18,7 @@ export type RoundHistoryNode = {
   name: string
   enabled: boolean
   budget: number | null
+  allow_director_log: boolean
 }
 
 const KNOWN_PROMPT_VARIABLES = new Set([

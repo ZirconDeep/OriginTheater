@@ -44,6 +44,7 @@ const payload = {
       name: '本轮历史',
       enabled: true,
       budget: 16000,
+      allow_director_log: false,
     },
   },
 }
@@ -89,6 +90,7 @@ test('wire preset is schema v2 with context and an unlimited history budget pres
   assert.equal(wire.history.id, 'history-1')
   assert.equal(wire.history.name, '本轮历史')
   assert.equal(wire.history.enabled, true)
+  assert.equal(wire.history.allow_director_log, false)
   // null means unlimited; it must survive JSON serialisation, not fall back
   // to the server's 16000 default.
   assert.equal(JSON.parse(JSON.stringify(wire)).history.budget, null)
@@ -105,6 +107,7 @@ test('a missing history node falls back to the unlimited default engine node', (
   assert.equal(canonical.history.name, '本轮历史')
   assert.equal(canonical.history.enabled, true)
   assert.equal(canonical.history.budget, null)
+  assert.equal(canonical.history.allow_director_log, false)
   assert.equal(canonical.historyBudget, '')
   assert.equal(typeof canonical.history.id, 'string')
   assert.equal(canonical.totalBudget, '')
@@ -118,6 +121,7 @@ test('a missing preset normalizes to unlimited defaults and a stable tool_rules 
   assert.equal(first.totalBudget, '')
   assert.equal(first.historyBudget, '')
   assert.equal(first.history.budget, null)
+  assert.equal(first.history.allow_director_log, false)
   assert.equal(first.system.length, 1)
   assert.equal(first.system[0].kind, 'tool_rules')
   assert.equal(first.system[0].id, second.system[0].id)
@@ -127,6 +131,7 @@ test('a missing preset normalizes to unlimited defaults and a stable tool_rules 
   assert.equal(wire.system?.[0]?.text, '')
   assert.equal(wire.total_budget, null)
   assert.equal(wire.history?.budget, null)
+  assert.equal(wire.history?.allow_director_log, false)
 })
 
 test('nested tool_rules is not duplicated and tampered fields are normalized', () => {
@@ -154,7 +159,7 @@ test('nested tool_rules is not duplicated and tampered fields are normalized', (
       },
     ],
     context: [],
-    history: { id: 'h-1', name: '本轮历史', enabled: true, budget: null },
+    history: { id: 'h-1', name: '本轮历史', enabled: true, budget: null, allow_director_log: false },
   })
   assert.equal(canonical.system.length, 1)
   const rules = canonical.system[0].children[0]
@@ -178,6 +183,10 @@ test('dirty comparison ignores an unchanged clone and catches edits in every sec
   const historyEdit = createPresetDraft(canonical)
   historyEdit.historyBudget = '0'
   assert.equal(presetDirty(historyEdit, canonical), true)
+  const logToggle = createPresetDraft(canonical)
+  logToggle.history.allow_director_log = true
+  assert.equal(presetDirty(logToggle, canonical), true)
+  assert.equal(toWirePreset(logToggle).history?.allow_director_log, true)
   assert.equal(isValidBudgetInput(''), true)
   assert.equal(isValidBudgetInput('16000'), true)
   assert.equal(isValidBudgetInput('0'), false)

@@ -3,6 +3,7 @@ import { hasToolRules, isToolRules, type PromptTreeNode, type RoundHistoryNode }
 
 export const DEFAULT_HISTORY_NAME = '本轮历史'
 export const DEFAULT_HISTORY_BUDGET: number | null = null
+export const DEFAULT_ALLOW_DIRECTOR_LOG = false
 export const DEFAULT_TOOL_RULES_NAME = '工具规则'
 export const SYNTHETIC_TOOL_RULES_ID = 'tool-rules-default'
 
@@ -79,6 +80,7 @@ function fromWireHistory(history: WirePreset['history'] | undefined): RoundHisto
     enabled: history?.enabled ?? true,
     // `null` is an explicit "unlimited"; only a missing value falls back.
     budget: history?.budget !== undefined ? history.budget : DEFAULT_HISTORY_BUDGET,
+    allow_director_log: history?.allow_director_log ?? DEFAULT_ALLOW_DIRECTOR_LOG,
   }
 }
 
@@ -156,6 +158,7 @@ export function toWireHistory(history: RoundHistoryNode): PromptPresetUpdate['hi
     enabled: history.enabled,
     // Keep null: for history it means unlimited, not "use the default".
     budget: history.budget,
+    allow_director_log: history.allow_director_log,
   }
 }
 

@@ -25,6 +25,7 @@ from server.llm import prompts
 PRESET_SCHEMA_VERSION = 2
 DEFAULT_TOTAL_BUDGET: int | None = None
 DEFAULT_HISTORY_BUDGET: int | None = None
+DEFAULT_ALLOW_DIRECTOR_LOG: bool = False
 DEFAULT_HISTORY_NAME = "本轮历史"
 TOOL_RULES_KIND = "tool_rules"
 DEFAULT_TOOL_RULES_NAME = "工具规则"
@@ -117,6 +118,7 @@ class HistoryNode(BaseModel):
     name: str = Field(default=DEFAULT_HISTORY_NAME, min_length=1)
     enabled: bool = True
     budget: int | None = Field(default=DEFAULT_HISTORY_BUDGET, gt=0)
+    allow_director_log: bool = DEFAULT_ALLOW_DIRECTOR_LOG
 
     def iter_ids(self):
         yield self.id
