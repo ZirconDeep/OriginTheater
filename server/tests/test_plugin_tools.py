@@ -179,7 +179,7 @@ IGNORED = ("prompt",)
 #: Change it only together with a decision that changes what the loop logs; to
 #: recompute, print ``log_digests(world)`` on a build you trust.
 GUARD_LOG_DIGESTS = [
-    "1c017be86dcce66c",
+    "8bfa5d80f5ad99e1",
     "1ad42a8d81de90d8",
     "cda052b01d2e4691",
     "d8f6b2d3d44b2d05",

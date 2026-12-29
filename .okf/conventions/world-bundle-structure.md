@@ -12,17 +12,17 @@ stale_after: "2027-03-15T00:00:00Z"
 
 # Core Concepts
 
-- **概念由解析识别**（2026-10-09 起）：世界内任意 Markdown 文件带非空 `type`、`title`、`description` 即为概念；`type` 是自由字符串（约定：角色 `Character`、设定 `Lore`、事件 `Event`），与路径无关，未知类型合法。
+- **概念由解析识别**（2026-10-09 起；2026-12-29 扩展至 YAML）：世界内非保留路径不限文件后缀，可写入/编辑 Markdown、YAML、JSON、纯文本等任意 UTF-8 文本文件，并可删除任意已存在的非保留文件（含世界树中可见的非文本文件）。Markdown 概念文件（非 `index.md`）需带合法 YAML frontmatter 且 `type`、`title`、`description` 非空；YAML（`.yaml`/`.yml`）与 JSON（`.json`）写入时校验语法合法性、不强制字段结构，YAML 若在一级字段填写非空字符串 `type`（如 `type: Character`，可配 `title`、`description`、`entity` 等与 Markdown 一致的字段）同样识别为概念。`type` 是自由字符串（约定：角色 `Character`、设定 `Lore`、事件 `Event`），与路径无关，未知类型合法。
 - 路径只作组织建议：角色建议 `characters/`、设定建议 `lore/`、事件建议 `lore/events/`；可建子目录，位置不决定类别。
 - **多文件实体**：一组文件用相同 `entity` 值（建议放同一目录），如 `entity: hero`；缺省时单文件实体 id 即文件路径。同一实体的成员类型不必一致，每个文件按自身 `type` 呈现。
 - **保留路径**（永不视为概念）：`plot/**`、`world.json`、任意非 `plot/` 目录下的 `index.md`、隐藏目录（`.git` 等）。写入与删除校验遵循宿主机大小写语义，并拒绝符号链接、junction 或其他重解析点别名；同一交互内跨变更集出现仅大小写不同的路径时保守拒绝，避免普通 Windows 与大小写敏感 NTFS 出现双重哈希或漏提交。提示词路径变量与工具读取/列表复用同一别名与隐藏路径保护。
 - **正文非空**：本轮 `narrative.md` 去除首尾空白后必须有内容；空写、空编辑和伪造的空白变更集都在应用前拒绝。
-- **概念列表只是展示过滤**：变更集 API 不重复返回概念标志；界面按已校验操作的路径类别过滤，删除文件显示修改前内容。概念身份仍只由 frontmatter 决定。
+- **概念列表只是展示过滤**：变更集 API 不重复返回概念标志；界面按已校验操作的路径类别过滤（非保留且非 `world.json` / `index.md` / `plot/` 的路径），删除文件显示修改前内容。世界树端点返回全部非保留文件（含普通文本与非文本文件，后者 `raw=null`、界面不展示内容）；概念身份仍只由解析结果决定。
 - **当前玩家角色**：至少含一个 `type: Character` 成员的概念实体；指针存实体 id（`data/state/players.json`），指定时注入实体全部成员文件的全文。
 - **外部只读授权**：作者可按世界授权世界外目录供模型 `read`/`list`，存 `data/state/grants.json`——运行状态，不写世界 Git、不随世界复制或迁移；`write`/`edit`/`delete` 永不放宽。见 [Key Decisions](/decisions/key-decisions.md) D32。
 - `plot/`：剧情轮，每轮一个 `plot/round-XX/` 目录。
 
-概念文件为 Markdown + YAML frontmatter，必需 `type`、`title`、`description`（三者非空）；其他字段自由。任意非 `plot/` 目录下的 `index.md` 都作为导航页：免除概念三字段校验，不视为概念（不进入 `{{concepts}}` 或玩家角色），但在世界树视图中可见；根 `index.md` 由程序创建后交用户与 AI 维护且不可删除，子目录 `index.md` 允许创建、编辑与删除。
+Markdown 概念文件使用 YAML frontmatter，必需 `type`、`title`、`description`（三者非空），其他字段自由；YAML 文件（`.yaml`/`.yml`）仅在写入/编辑时校验语法，若一级字段含非空字符串 `type`（可配 `title`、`description`、`entity`）同样识别为概念。任意非 `plot/` 目录下的 `index.md` 都作为导航页：免除概念三字段校验，不视为概念（不进入 `{{concepts}}` 或玩家角色），但在世界树视图中可见；根 `index.md` 由程序创建后交用户与 AI 维护且不可删除，子目录 `index.md` 允许创建、编辑与删除。
 
 不设 `history/` 或方案文件：Git（含工作区）本身即叙事历史。操作进行中该交互的 `user` 与 AI 事件的**工作区暂存**落在该轮 `plot/round-XX/director.jsonl`（未提交），它是应用自有的临时状态——干净度检查与「外部改动」列举按 `AppOwned` 排除未闭合交互的本轮日志，以及已应用变更集的路径（后者的内容哈希必须与日志期望一致），外部改动仍触发 `409 workspace_dirty`；操作结束时与其裁决事件、世界内容一起提交为一个节点。见 [Key Decisions](/decisions/key-decisions.md) D22/D25。
 

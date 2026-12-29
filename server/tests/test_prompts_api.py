@@ -412,12 +412,12 @@ def test_preview_single_node_subtree(client, layout, tmp_path):
         json={"world_id": identity, "include_node": concept_node["id"]},
     ).json()
     # Single-node system preview shows only that node, without appending tool_rules.
-    assert "概念文件用 Markdown" in body["messages"][0]["content"]
+    assert "Markdown 概念文件" in body["messages"][0]["content"]
     assert "你是这个世界的叙事导演" not in body["messages"][0]["content"]
     assert "不要用文字模拟工具调用。" not in body["messages"][0]["content"]
     # The per-node stat carries the rendered text for inline previews.
     stats = {s["name"]: s for s in body["node_stats"]}
-    assert stats["概念规则"]["text"].startswith("- 概念文件用 Markdown")
+    assert stats["概念规则"]["text"].startswith("- 除保留路径")
     assert body["system_chars"] == len(stats["概念规则"]["text"])
 
     missing = client.post(

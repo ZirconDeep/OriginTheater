@@ -286,3 +286,30 @@ def test_data_source_without_a_world_reads_empty(layout):
     assert source.conversation == ()
     assert source.player is None
     assert source.read_file is None
+
+
+def test_player_character_entry_combines_yaml_character_and_md_lore(client, layout):
+    world = open_world(client, layout)
+    path = world_dir(layout, world)
+    commit_file(
+        path,
+        "characters/role_a.yaml",
+        "type: Character\nentity: role_a\ntitle: 角色甲\n",
+        "add yaml character",
+    )
+    commit_file(
+        path,
+        "lore/role_a.md",
+        "---\ntype: Lore\ntitle: 背景\ndescription: 角色背景\nentity: role_a\n---\n\n补充设定。\n",
+        "add md lore",
+    )
+
+    entry = sources.player_character_entry(layout, path, world["id"], entity_id="role_a")
+
+    assert entry is not None
+    assert entry.path == "role_a"
+    assert entry.type == "Character"
+    assert entry.title == "角色甲"
+    assert entry.description == ""
+    assert "type: Character" in entry.body
+    assert "补充设定。" in entry.body

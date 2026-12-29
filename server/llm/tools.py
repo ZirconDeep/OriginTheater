@@ -143,7 +143,7 @@ TOOL_DEFS: list[dict] = [
             "description": (
                 "以 2 空格缩进树形结构列出目录（子目录以 / 结尾）；默认不限层数，"
                 "世界根下默认折叠 plot/（显示直接子项数），显式传 depth 可限制展开深度。"
-                "Markdown 文件会尽力附带 frontmatter 元信息"
+                "Markdown 与 YAML 文件会尽力附带元信息"
                 "（如标题、类型、标签、别名、entity、status、简介）。"
             ),
             "parameters": {
@@ -199,7 +199,9 @@ TOOL_DEFS: list[dict] = [
         "function": {
             "name": "delete",
             "description": (
-                "删除一个概念文件或子目录 index.md；正文、根 index.md 与 world.json 不可删除。"
+                "删除世界内任意已存在的一个非保留文件"
+                "（含概念文件、其他文本文件、非文本文件与子目录 index.md）；"
+                "plot/ 下文件、根 index.md 与 world.json 不可删除。"
             ),
             "parameters": {
                 "type": "object",

@@ -387,6 +387,7 @@ class ToolExecutor:
                 file_operation(op),
                 narrative_path=request.narrative_path,
                 read_file=reader,
+                file_exists=file_exists,
             )
 
         def mark_cancelled_results() -> None:

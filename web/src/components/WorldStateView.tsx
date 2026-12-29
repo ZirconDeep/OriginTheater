@@ -17,12 +17,13 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 function conceptTypeLabel(concept: TreeConcept): string {
-  if (concept.invalid) return 'frontmatter 无效'
+  if (concept.raw == null) return '非文本文件'
+  if (concept.invalid) return '格式无效'
   return concept.type
     ? Object.hasOwn(TYPE_LABELS, concept.type)
       ? TYPE_LABELS[concept.type]
       : concept.type
-    : '概念'
+    : '文件'
 }
 
 function stateItemClass(active: boolean): string {
@@ -59,7 +60,8 @@ function TreeNodes({
           onClick={() => onSelect(node.concept.path)}
         >
           <code>{node.concept.path.split('/').at(-1)}</code>
-          {node.concept.invalid && <span className="badge">frontmatter 无效</span>}
+          {node.concept.invalid && <span className="badge">格式无效</span>}
+          {node.concept.raw == null && <span className="badge">非文本</span>}
         </button>
       </li>
     ),
@@ -160,10 +162,14 @@ export function WorldStateView({ worldId, playerSelectionBlocked, stateError }: 
         </p>
         {concept.invalid && (
           <p className="error" role="alert">
-            frontmatter 无效：文件仍可查看，但不会作为概念注入。
+            格式或元信息无效：文件仍可查看，但不会作为概念注入。
           </p>
         )}
-        <pre className="narrative">{concept.raw}</pre>
+        {concept.raw == null ? (
+          <p className="meta">非文本文件，不展示内容。</p>
+        ) : (
+          <pre className="narrative">{concept.raw}</pre>
+        )}
       </>
     )
   }

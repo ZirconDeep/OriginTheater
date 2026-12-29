@@ -491,3 +491,15 @@ def test_truncate_keeps_output_within_budget():
     assert len(cut) <= 20
     assert cut.endswith(prompts.TRUNCATED_MARK)
     assert prompts.truncate("abcdefgh", 5) == "abcde"
+
+
+def test_concept_text_omits_empty_description_and_body():
+    full = prompts.ConceptEntry("a.md", "Lore", "标题", "简介", "正文")
+    no_desc = prompts.ConceptEntry("b.yaml", "Character", "角色", "", "type: Character")
+    no_body = prompts.ConceptEntry("c.md", "Lore", "空正文", "简介", "   ")
+    only_head = prompts.ConceptEntry("d.yaml", "Character", "仅标题", "", "")
+
+    assert prompts.concept_text(full) == "### a.md（Lore）— 标题\n简介\n正文"
+    assert prompts.concept_text(no_desc) == "### b.yaml（Character）— 角色\ntype: Character"
+    assert prompts.concept_text(no_body) == "### c.md（Lore）— 空正文\n简介"
+    assert prompts.concept_text(only_head) == "### d.yaml（Character）— 仅标题"

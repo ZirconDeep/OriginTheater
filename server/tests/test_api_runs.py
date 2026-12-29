@@ -640,9 +640,10 @@ def test_startup_settlement_commits_only_the_log_after_a_hand_edit(
 def test_a_non_utf8_concept_does_not_break_the_world(client: TestClient, layout: DataLayout):
     """One externally written file must not make the tree or story 500.
 
-    The unreadable file is skipped (not a concept) and stays an untracked hand
-    edit, so a new interaction is refused with ``workspace_dirty`` — the same
-    contract as any other hand edit — rather than an internal error.
+    The non-text file is listed in the tree with ``raw=None`` (omitting its
+    bytes) and stays an untracked hand edit, so a new interaction is refused
+    with ``workspace_dirty`` — the same contract as any other hand edit —
+    rather than an internal error.
     """
     world = open_world(client, layout, player=True)
     path = world_dir(layout, world)
@@ -659,7 +660,8 @@ def test_a_non_utf8_concept_does_not_break_the_world(client: TestClient, layout:
     assert story.status_code == 200, story.text
     assert generated.status_code == 409
     assert generated.json()["details"]["reason"] == "workspace_dirty"
-    assert all(concept["path"] != "lore/bad.md" for concept in tree.json()["concepts"])
+    bad = next(concept for concept in tree.json()["concepts"] if concept["path"] == "lore/bad.md")
+    assert (bad["raw"], bad["type"], bad["entity"], bad["invalid"]) == (None, None, None, False)
 
 
 def test_a_non_utf8_narrative_returns_409_world_corrupt(client: TestClient, layout: DataLayout):

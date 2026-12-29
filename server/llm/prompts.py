@@ -39,7 +39,7 @@ TOOL_RULES = """工具规则：
   没读完时结果末尾写明下一页的 `offset` 与 `char_offset`，照给出的参数继续读
   （超长的一行用同一 `offset` 加 `char_offset` 往下读）。list 以树形结构列出目录
   （`.` 表示世界根，子目录以 `/` 结尾，默认不限层数；世界根默认折叠 `plot/`，
-  可传 `depth` 限制展开层数；Markdown 文件尽力附带 frontmatter 元信息）。
+  可传 `depth` 限制展开层数；Markdown 与 YAML 文件尽力附带元信息）。
 - 写操作（write/edit/delete）按路径折叠成一组修改，作为**一个变更集**交给作者批准
   （创作模式）或自动应用（沉浸模式）。批准后你可以继续读回、再改、再提交。
 - 本轮不调用任何工具时交互结束；此时只输出给作者的收尾文字（不能为空：
@@ -54,9 +54,16 @@ TOOL_RULES = """工具规则：
 # Concepts are identified by parsing: the frontmatter needs a non-empty type,
 # title and description, and the path never decides the type. Multi-file
 # entities share one ``entity`` value. Every template states this contract.
-CONCEPT_RULES = """- 概念文件用 Markdown + YAML frontmatter，必需 type、title、description
-  （三者都需非空）；type 是自由字符串，与路径无关
-  （约定：角色 Character、设定 Lore、事件 Event，也可自定义）。
+CONCEPT_RULES = """- 除保留路径（world.json、plot/ 下除当前轮正文外的文件）外，世界内不限文件后缀，
+  可写入、编辑、删除 Markdown、YAML、JSON、纯文本等任意 UTF-8 文本文件。
+- 概念由解析识别，type 是自由字符串，与路径无关
+  （约定：角色 Character、设定 Lore、事件 Event，也可自定义）：
+  - Markdown 概念文件（非 index.md）用 YAML frontmatter，必需 type、title、description
+    （三者都需非空）；
+  - YAML 文件（.yaml/.yml）与 JSON 文件（.json）写入时校验语法合法性，不强制字段结构；
+    YAML 若在一级字段填写 type（如 type: Character，可配 title、description、entity 等
+    与 Markdown 一致的字段），同样会被识别为概念实体（可作为角色/玩家角色，也可与 .md
+    共用 entity）。
 - 路径只作组织建议：角色写 characters/、设定写 lore/、事件写 lore/events/；
   目录结构不限层数，可随世界发展自由拆分子目录并持续维护。
 - 任意非 plot/ 目录下都可建 index.md 作为分层导航页（不限层数，如
@@ -156,11 +163,15 @@ def truncate(text: str, budget: int) -> str:
 
 
 def concept_text(concept: ConceptEntry) -> str:
-    return (
-        f"### {concept.path}（{concept.type}）— {concept.title}\n"
-        f"{concept.description}\n"
-        f"{concept.body.strip()}"
-    )
+    head = f"### {concept.path}（{concept.type}）— {concept.title}"
+    description = concept.description.strip()
+    body = concept.body.strip()
+    parts = [head]
+    if description:
+        parts.append(description)
+    if body:
+        parts.append(body)
+    return "\n".join(parts)
 
 
 def conversation_section(exchanges: Sequence[tuple[str, str]], budget: int) -> str:

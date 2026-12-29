@@ -292,7 +292,7 @@ def test_finalize_interaction_restores_head_after_failure(world: Path, monkeypat
 def test_apply_change_set_rejects_an_invalid_concept_before_writing(world: Path):
     before = commit_count(world)
 
-    with pytest.raises(ValueError, match="invalid concept"):
+    with pytest.raises(ValueError, match="invalid content"):
         effects.apply_change_set(
             world,
             line="main",
@@ -602,3 +602,26 @@ def test_ignored_commit_raises(tmp_path: Path):
     git.commit_paths(world, "init ignore", line="main", paths=[".gitignore"])
     with pytest.raises(git.WorkspaceInconsistent, match="ignored"):
         git.commit_paths(world, "try ignored", line="main", paths=["ignored.md"])
+
+
+def test_preflight_rejects_a_delete_target_that_is_a_directory(world: Path):
+    (world / "characters").mkdir()
+
+    with pytest.raises(ValueError, match="not a regular file"):
+        effects.preflight_change_set(
+            world,
+            ops(("characters", "delete", "")),
+            round_no=1,
+            owned=ls.app_owned_paths(world),
+        )
+
+
+def test_preflight_skips_a_delete_target_that_does_not_exist(world: Path):
+    effects.preflight_change_set(
+        world,
+        ops(("characters/missing.md", "delete", "")),
+        round_no=1,
+        owned=ls.app_owned_paths(world),
+    )
+
+    assert not (world / "characters" / "missing.md").exists()

@@ -1510,3 +1510,43 @@ async def test_list_depth_is_logged_and_replayed(tmp_path: Path):
 
     resumed = client.calls[-1]
     assert resumed[2 : len(live)] == live[2:]
+
+
+async def test_a_non_utf8_file_can_be_deleted_through_the_loop(tmp_path: Path):
+    world = make_world(tmp_path)
+    (world / "assets").mkdir()
+    (world / "assets" / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe")
+    git.commit_paths(world, message="seed assets", line="main")
+    runner = runner_for(
+        [
+            lambda _m: native_reply([("call_del", "delete", {"path": "assets/pic.png"})]),
+            "完成。",
+        ]
+    )
+
+    await generate(
+        runner, make_context(world), trigger={"type": "continue", "text": None}, mode="immersive"
+    )
+
+    assert not (world / "assets" / "pic.png").exists()
+    results = [e for e in events_of(world) if ev.event_type(e) == ev.TOOL_RESULT]
+    assert results and results[0]["ok"] is True
+
+
+async def test_deleting_a_missing_file_is_dropped_with_the_reason(tmp_path: Path):
+    world = make_world(tmp_path)
+    runner = runner_for(
+        [
+            lambda _m: native_reply([("call_del", "delete", {"path": "lore/missing.md"})]),
+            "完成。",
+        ]
+    )
+
+    await generate(
+        runner, make_context(world), trigger={"type": "continue", "text": None}, mode="immersive"
+    )
+
+    results = [e for e in events_of(world) if ev.event_type(e) == ev.TOOL_RESULT]
+    assert results and results[0]["ok"] is False
+    assert "file does not exist" in str(results[0]["error"])
+    assert "change_set" not in types_of(world)

@@ -19,9 +19,9 @@ export function opLabel(op: string | null | undefined): string {
 
 export function isConceptPath(path: string): boolean {
   return (
-    path.toLowerCase().endsWith('.md') &&
     path !== 'index.md' &&
     !path.endsWith('/index.md') &&
+    path !== 'world.json' &&
     !path.startsWith('plot/')
   )
 }

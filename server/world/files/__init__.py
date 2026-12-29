@@ -1,15 +1,17 @@
 """Apply model file operations to a world and validate the result.
 
-Concepts are identified by parsing, not by path: any readable Markdown file
-outside the reserved paths (``plot/``, ``world.json``, ``index.md``, hidden
-directories) whose frontmatter carries a non-empty ``type``, ``title`` and
-``description`` is a concept. ``type`` is a free-form string -- ``Character``,
-``Lore`` and ``Event`` are conventions, not a closed set -- and an optional
-``entity`` groups several files into one logical entity (matching values
-belong together; the file path is the group id when the field is absent).
-Concept frontmatter is validated but never rewritten: the model owns the
-content. Invalid operations are dropped with a warning; narrative writes must
-be non-empty.
+Non-reserved paths accept any UTF-8 text format. Markdown files (outside
+``plot/``, ``world.json``, ``index.md``, and hidden directories) keep required
+frontmatter validation (non-empty ``type``, ``title``, and ``description``).
+YAML (``.yaml``/``.yml``) and JSON (``.json``) files validate syntax on write
+and edit without requiring a fixed schema; YAML files whose top-level mapping
+carries a non-empty string ``type`` are also recognized as concepts (and may
+share ``entity`` with Markdown concepts). ``type`` is a free-form string --
+``Character``, ``Lore``, and ``Event`` are conventions, not a closed set -- and
+an optional ``entity`` groups several files into one logical entity (the file
+path is the group id when the field is absent). Metadata is validated but never
+rewritten: the model owns the content. Invalid operations are dropped with a
+warning; narrative writes must be non-empty.
 """
 
 from __future__ import annotations

@@ -1723,7 +1723,7 @@ export interface components {
             /** Description */
             description?: string | null;
             /** Raw */
-            raw: string;
+            raw?: string | null;
             /** Entity */
             entity?: string | null;
             /**

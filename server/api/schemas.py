@@ -172,7 +172,7 @@ class TreeConceptPayload(BaseModel):
     type: str | None = None
     title: str | None = None
     description: str | None = None
-    raw: str
+    raw: str | None = None
     entity: str | None = None
     invalid: bool = False
 

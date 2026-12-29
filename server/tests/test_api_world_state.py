@@ -281,3 +281,40 @@ def test_tree_includes_subdirectory_index_and_director_can_delete_it(
 
     assert approved.status_code == 202, approved.text
     assert not (path / "characters" / "index.md").exists()
+
+
+def test_yaml_character_can_be_player_and_binary_file_omits_content(
+    layout: DataLayout, tmp_path: Path
+):
+    write_credentials(layout)
+    with TestClient(make_app(layout, tmp_path, narrative_response)) as client:
+        world = open_world(client, layout)
+        path = world_dir(layout, world)
+        (path / "characters").mkdir(exist_ok=True)
+        (path / "characters" / "role_a.yaml").write_text(
+            "type: Character\ntitle: 角色甲\ndescription: 角色说明\n",
+            encoding="utf-8",
+        )
+        (path / "assets").mkdir(exist_ok=True)
+        (path / "assets" / "cover.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+        git.commit_paths(
+            path,
+            "add yaml character and binary",
+            paths=["characters/role_a.yaml", "assets/cover.png"],
+        )
+
+        tree = client.get(f"/api/worlds/{world['id']}/tree")
+        chose = client.post(
+            f"/api/worlds/{world['id']}/player",
+            json={"player_entity": "characters/role_a.yaml"},
+        )
+
+    assert tree.status_code == 200, tree.text
+    by_path = {item["path"]: item for item in tree.json()["concepts"]}
+    assert by_path["characters/role_a.yaml"]["type"] == "Character"
+    assert by_path["characters/role_a.yaml"]["title"] == "角色甲"
+    assert by_path["characters/role_a.yaml"]["invalid"] is False
+    assert by_path["assets/cover.png"]["raw"] is None
+    assert by_path["assets/cover.png"]["invalid"] is False
+    assert chose.status_code == 200, chose.text
+    assert chose.json()["player_entity"] == "characters/role_a.yaml"

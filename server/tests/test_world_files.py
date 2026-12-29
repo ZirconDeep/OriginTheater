@@ -12,6 +12,7 @@ import pytest
 
 from server.world import files
 from server.world.files import FileEdit, FileWrite
+from server.world.files.ops import validate_file_content
 
 
 def concept(
@@ -127,10 +128,8 @@ def test_missing_narrative_is_reported():
     [
         "world.json",
         "plot/round-03/other.md",
-        "lore/events/x.txt",
         "../escape.md",
         "/abs.md",
-        "notes.txt",
         ".git/hooks/pre-commit.md",
         ".hidden/x.md",
     ],
@@ -417,24 +416,30 @@ def test_delete_of_an_unknown_type_concept_is_allowed():
     assert result.warnings == ()
 
 
-def test_delete_of_a_non_concept_file_is_dropped():
+def test_delete_of_non_concept_text_and_invalid_frontmatter_files_is_allowed():
     result = apply(
-        [files.FileDelete("lore/notes.md"), FileWrite(NARRATIVE, "正文")],
-        existing={"lore/notes.md": "普通笔记"},
+        [
+            files.FileDelete("lore/notes.md"),
+            files.FileDelete("lore/broken.md"),
+            files.FileDelete("characters/hero.yaml"),
+            files.FileDelete("notes.txt"),
+            FileWrite(NARRATIVE, "正文"),
+        ],
+        existing={
+            "lore/notes.md": "普通笔记",
+            "lore/broken.md": "---\ntype: Lore\n---\n\n缺少标题和描述\n",
+            "characters/hero.yaml": "type: Character\ntitle: 康\n",
+            "notes.txt": "纯文本",
+        },
     )
 
-    assert all(file.path != "lore/notes.md" for file in result.files)
-    assert any("not a concept" in warning for warning in result.warnings)
-
-
-def test_delete_of_an_invalid_frontmatter_file_is_dropped():
-    result = apply(
-        [files.FileDelete("lore/broken.md"), FileWrite(NARRATIVE, "正文")],
-        existing={"lore/broken.md": "---\ntype: Lore\n---\n\n缺少标题和描述\n"},
-    )
-
-    assert all(file.path != "lore/broken.md" for file in result.files)
-    assert any("not a concept" in warning for warning in result.warnings)
+    assert sorted(file.path for file in result.files if file.op == "delete") == [
+        "characters/hero.yaml",
+        "lore/broken.md",
+        "lore/notes.md",
+        "notes.txt",
+    ]
+    assert result.warnings == ()
 
 
 @pytest.mark.parametrize(
@@ -445,7 +450,6 @@ def test_delete_of_an_invalid_frontmatter_file_is_dropped():
         "world.json",
         "../escape.md",
         "/abs.md",
-        "notes.txt",
         ".git/hooks/pre-commit.md",
         ".hidden/x.md",
     ],
@@ -561,6 +565,165 @@ def test_scan_tree_marks_unparsable_frontmatter(tmp_path: Path):
     tree = files.scan_tree(world)
 
     assert [(entry.path, entry.invalid) for entry in tree] == [("lore/bad.md", True)]
+
+
+def test_non_markdown_formats_allow_write_edit_and_validate_syntax():
+    result = apply(
+        [
+            FileWrite("characters/hero.yaml", "type: Character\ntitle: 角色甲\n"),
+            FileWrite("characters/alt.yml", "name: 副卡\n"),
+            FileWrite("data/items.json", '{"items": [1, 2]}'),
+            FileWrite("notes.txt", "随手记录"),
+            FileWrite("README", "无后缀文本"),
+            FileWrite("bad.yaml", "title: [unclosed\n"),
+            FileEdit("characters/hero.yaml", "title: 角色甲", "title: [unclosed"),
+            FileWrite("bad.json", "{broken"),
+            FileEdit("data/items.json", "[1, 2]", "[1, ]"),
+            FileWrite("characters/missing_md.md", "---\ntype: Character\n---\n"),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+
+    kept = sorted(file.path for file in result.files)
+    assert kept == [
+        "README",
+        "characters/alt.yml",
+        "characters/hero.yaml",
+        "data/items.json",
+        "notes.txt",
+        NARRATIVE,
+    ]
+    assert any("bad.yaml" in w and "invalid YAML:" in w for w in result.warnings)
+    assert any("characters/hero.yaml" in w and "invalid YAML:" in w for w in result.warnings)
+    assert any("bad.json" in w and "invalid JSON:" in w for w in result.warnings)
+    assert any("data/items.json" in w and "invalid JSON:" in w for w in result.warnings)
+    assert any("characters/missing_md.md" in w for w in result.warnings)
+
+
+def test_yaml_concepts_entities_plain_and_binary_files_in_scan(tmp_path: Path):
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / "assets").mkdir(parents=True)
+    (world / "world.json").write_text('{"schema_version": 1}', encoding="utf-8")
+    (world / "characters" / "role_a.yaml").write_text(
+        "type: Character\ntitle: 角色甲\ndescription: 角色说明\n",
+        encoding="utf-8",
+    )
+    (world / "characters" / "minimal.yml").write_text("type: Character\n", encoding="utf-8")
+    (world / "characters" / "hero.yaml").write_text(
+        "type: Character\nentity: hero\ntitle: 主角\n",
+        encoding="utf-8",
+    )
+    (world / "characters" / "hero.md").write_text(
+        concept(concept_type="Lore", title="主角背景").replace("---\n", "---\nentity: hero\n", 1),
+        encoding="utf-8",
+    )
+    (world / "data.yaml").write_text("title: 道具表\nitems: []\n", encoding="utf-8")
+    (world / "broken.yaml").write_text("title: [unclosed\n", encoding="utf-8")
+    (world / "notes.md").write_text("普通无 frontmatter 文档", encoding="utf-8")
+    (world / "empty.txt").write_text("", encoding="utf-8")
+    (world / "assets" / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+
+    concepts = files.scan_concepts(world)
+    assert [(c.path, c.type, c.title, c.entity) for c in concepts] == [
+        ("characters/hero.md", "Lore", "主角背景", "hero"),
+        ("characters/hero.yaml", "Character", "主角", "hero"),
+        ("characters/minimal.yml", "Character", "minimal", "characters/minimal.yml"),
+        ("characters/role_a.yaml", "Character", "角色甲", "characters/role_a.yaml"),
+    ]
+    assert concepts[2].description == ""
+    assert "type: Character" in concepts[3].body
+
+    tree = {entry.path: entry for entry in files.scan_tree(world)}
+    assert "world.json" not in tree
+    assert tree["characters/role_a.yaml"].type == "Character"
+    assert tree["characters/role_a.yaml"].invalid is False
+    assert tree["characters/minimal.yml"].type == "Character"
+    assert tree["characters/minimal.yml"].title is None
+    assert tree["characters/minimal.yml"].description is None
+    assert tree["data.yaml"].type is None
+    assert tree["data.yaml"].title == "道具表"
+    assert tree["data.yaml"].invalid is False
+    assert tree["broken.yaml"].invalid is True
+    assert tree["notes.md"].type is None
+    assert tree["notes.md"].raw == "普通无 frontmatter 文档"
+    assert tree["notes.md"].invalid is False
+    assert tree["empty.txt"].raw == ""
+    assert tree["empty.txt"].invalid is False
+    assert tree["assets/pic.png"].raw is None
+    assert tree["assets/pic.png"].invalid is False
+
+
+def test_tool_list_formats_yaml_metadata_best_effort(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "hero.yaml").write_text(
+        "title: 角色甲\n"
+        "type: Character\n"
+        "tags: [标签一, '#标签二']\n"
+        "aliases: [别名甲]\n"
+        "entity: hero\n"
+        "status: active\n"
+        "description: 一句话简介\n",
+        encoding="utf-8",
+    )
+    (world / "list_root.yml").write_text("- a\n- b\n", encoding="utf-8")
+    (world / "broken.yaml").write_text("title: [unclosed\n", encoding="utf-8")
+    (world / "bad_utf8.yaml").write_bytes(b"\xff\xfe")
+
+    entries, error = files.tool_list(world, ".")
+
+    assert error is None
+    by_prefix = {line.split(" — ", 1)[0]: line for line in entries}
+    assert by_prefix["hero.yaml"] == (
+        "hero.yaml — 角色甲 [Character] #标签一 #标签二 "
+        "(别名: 别名甲; entity: hero; status: active) · 一句话简介"
+    )
+    assert by_prefix["list_root.yml"] == "list_root.yml"
+    assert by_prefix["broken.yaml"] == "broken.yaml"
+    assert by_prefix["bad_utf8.yaml"] == "bad_utf8.yaml"
+
+
+def test_uppercase_extensions_and_weird_yaml_are_handled_consistently(tmp_path: Path):
+    result = apply(
+        [
+            FileWrite("characters/HERO.MD", "---\ntype: Character\n---\n"),
+            FileWrite("characters/HERO.YAML", "title: [unclosed\n"),
+            FileWrite("data/ITEMS.JSON", "{broken"),
+            FileWrite("multi.yaml", "a: 1\n---\nb: 2\n"),
+            FileWrite(NARRATIVE, "正文"),
+        ]
+    )
+
+    assert [file.path for file in result.files] == [NARRATIVE]
+    assert any("characters/HERO.MD" in w for w in result.warnings)
+    assert any("characters/HERO.YAML" in w and "invalid YAML:" in w for w in result.warnings)
+    assert any("data/ITEMS.JSON" in w and "invalid JSON:" in w for w in result.warnings)
+    assert any("multi.yaml" in w and "invalid YAML:" in w for w in result.warnings)
+
+    world = tmp_path / "world"
+    (world / "characters").mkdir(parents=True)
+    (world / "characters" / "HERO.YAML").write_text(
+        "type: Character\ntitle: 大写\ndescription: 大写后缀\n",
+        encoding="utf-8",
+    )
+    (world / "multi.yaml").write_text("a: 1\n---\nb: 2\n", encoding="utf-8")
+    (world / "weird.yaml").write_text("1: x\ntrue: y\ntype: true\n", encoding="utf-8")
+
+    concepts = files.scan_concepts(world)
+    assert [(c.path, c.type, c.title) for c in concepts] == [
+        ("characters/HERO.YAML", "Character", "大写")
+    ]
+    tree = {entry.path: entry for entry in files.scan_tree(world)}
+    assert tree["characters/HERO.YAML"].type == "Character"
+    assert tree["multi.yaml"].invalid is True
+    assert tree["weird.yaml"].type is None
+    assert tree["weird.yaml"].invalid is False
+
+    entries, error = files.tool_list(world, ".")
+    assert error is None
+    assert any("HERO.YAML — 大写 [Character] · 大写后缀" in line for line in entries)
+    assert any(line == "weird.yaml" for line in entries)
 
 
 def test_scan_skips_index_and_reserved_paths(tmp_path: Path):
@@ -1268,3 +1431,45 @@ def test_a_director_log_is_refused_only_when_it_is_there(tmp_path: Path):
         "reading director.jsonl is disabled",
     )
     assert files.tool_read(world, "plot/round-02/director.jsonl") == (None, "file does not exist")
+
+
+def test_scan_tree_reads_a_multibyte_character_across_the_former_chunk_boundary(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    # "汉" is three UTF-8 bytes, so it straddles byte 8192 of this file.
+    text = "a" * 8191 + "汉" + "尾"
+    (world / "big.txt").write_bytes(text.encode("utf-8"))
+
+    tree = {entry.path: entry for entry in files.scan_tree(world)}
+
+    assert tree["big.txt"].raw == text
+
+
+def test_scan_tree_reads_a_nul_byte_after_the_former_chunk_boundary_as_non_text(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "late_nul.txt").write_bytes(b"a" * 9000 + b"\x00")
+
+    tree = {entry.path: entry for entry in files.scan_tree(world)}
+
+    assert tree["late_nul.txt"].raw is None
+
+
+def test_deeply_nested_yaml_is_invalid_instead_of_raising(tmp_path: Path):
+    world = tmp_path / "world"
+    world.mkdir()
+    nested = "[" * 600 + "]" * 600
+    (world / "deep.yaml").write_text(nested, encoding="utf-8")
+
+    tree = {entry.path: entry for entry in files.scan_tree(world)}
+
+    assert tree["deep.yaml"].invalid is True
+    assert files.scan_concepts(world) == ()
+    reason = validate_file_content("deep.yaml", nested)
+    assert reason is not None and "invalid YAML" in reason
+
+
+def test_json_with_a_bom_is_rejected():
+    reason = validate_file_content("data/items.json", '\ufeff{"items": []}')
+
+    assert reason is not None and "invalid JSON" in reason

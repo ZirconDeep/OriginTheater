@@ -13,7 +13,9 @@ test('concept view uses validated operation paths, not directory conventions', (
   assert.equal(isConceptPath('INDEX.MD'), true)
   assert.equal(isConceptPath('plot/round-01/narrative.md'), false)
   assert.equal(isConceptPath('PLOT/round-01/other.md'), true)
-  assert.equal(isConceptPath('notes.txt'), false)
+  assert.equal(isConceptPath('notes.txt'), true)
+  assert.equal(isConceptPath('characters/hero.yaml'), true)
+  assert.equal(isConceptPath('world.json'), false)
 })
 
 test('delete views show the removed content instead of an empty after block', () => {

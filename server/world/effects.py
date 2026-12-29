@@ -338,16 +338,12 @@ def preflight_change_set(
                 raise ValueError(
                     f"path {file.path!r} differs only by case from existing {existing!r}"
                 )
-        if file.op == "delete" and not files.is_index_path(file.path):
+        if file.op == "delete":
             target = world_dir / file.path
-            if target.exists() and target.is_file():
-                try:
-                    raw = target.read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError) as exc:
-                    raise ValueError(f"delete target {file.path!r} is not readable: {exc}") from exc
-                reason = files.validate_concept(raw)
-                if reason is not None:
-                    raise ValueError(f"delete target {file.path!r} is not a concept: {reason}")
+            if not target.exists():
+                continue
+            if not target.is_file():
+                raise ValueError(f"delete target {file.path!r} is not a regular file")
         for owned_path in owned.expected_hashes:
             if owned_path != file.path and path_key(owned_path) == path_key(file.path):
                 raise ValueError(

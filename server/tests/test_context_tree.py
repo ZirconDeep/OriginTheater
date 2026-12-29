@@ -1273,7 +1273,7 @@ def test_model_tools_cannot_write_or_delete_player_action(tmp_path):
         narrative_path=rounds.round_relative_path(1, NARRATIVE_FILE),
         read_file=read_file,
     )
-    assert label is None and any("only concept files" in w for w in warnings)
+    assert label is None and any("cannot be deleted" in w for w in warnings)
 
     narrative = rounds.round_relative_path(1, NARRATIVE_FILE)
     action_only = (ev.FileOp(path=_action_path(), op="update", content="改"),)

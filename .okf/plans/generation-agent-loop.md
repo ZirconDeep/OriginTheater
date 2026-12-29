@@ -216,10 +216,10 @@ v3 的待批准变更集要求同交互没有更晚的终止事件（`assistant`
 | 工具 | 语义 | 为什么不能合并 |
 |---|---|---|
 | `read(path, offset?, limit?, char_offset?, max_chars?)` | 按行分页读取：默认每页不超过 8000 字符、保留行尾；可用 `max_chars` 按需调大，不设硬上限。普通行整行分页；页首行在当前页预算内放不下时（页尾也占同一字符预算）不丢弃，页尾给出同行的 `char_offset` 继续读本行（[D35](/decisions/key-decisions.md)）；路径逃逸/隐藏段等按既有规则拒绝 | 文件读取，与目录读取分开 |
-| `list(path, depth?)` | 以 2 空格缩进树形列出目录（子目录以 `/` 结尾），默认不限层数、可选 `depth`，世界根默认折叠 `plot/`，`.md` 尽力附带 frontmatter 元信息；不检索 | 与 `read` 分开：目录列表与文件读取的失败语义不同；其他 agent 同样把 Read 与 LS/Glob 分开 |
+| `list(path, depth?)` | 以 2 空格缩进树形列出目录（子目录以 `/` 结尾），默认不限层数、可选 `depth`，世界根默认折叠 `plot/`，`.md` 与 `.yaml`/`.yml` 尽力附带元信息；不检索 | 与 `read` 分开：目录列表与文件读取的失败语义不同；其他 agent 同样把 Read 与 LS/Glob 分开 |
 | `write(path, content)` | 用完整内容创建或整体覆盖文件；适合新文件与整体重写 | 与 `edit` 的校验不同（创建/覆盖 vs 唯一匹配替换），合并只会引入 mode 参数并混淆失败原因 |
 | `edit(path, old, new)` | 把文件中**恰好出现一次**的 `old` 替换为 `new`；0 次或多次命中即丢弃并回灌原因 | 同上；opencode / Claude Code 也保留 write + edit（str_replace）两个工具 |
-| `delete(path)` | 删除概念文件；允许集、`world.json`/`plot/` 等限制沿用 M2 契约 | 独立操作，批准时按 `op` 拆分 |
+| `delete(path)` | 删除世界内任意已存在的非保留文件（含概念文件、其他文本文件、非文本文件与子目录 `index.md`）；写入/编辑限 UTF-8 文本，删除不限；`plot/`、根 `index.md`、`world.json` 等限制沿用既有规则 | 独立操作，批准时按 `op` 拆分 |
 
 保持五个工具，不合并。若将来工具数量成为问题，优先考虑把 `list` 并入 `read`（路径是目录时返回列表），而不是合并 `write`/`edit`。
 

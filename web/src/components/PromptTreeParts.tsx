@@ -81,7 +81,7 @@ function ReferencePicker({
       <p className="prompt-node-empty">点选文件插入引用：</p>
       <ul>
         {treeQuery.data.concepts
-          .filter((concept) => !concept.invalid)
+          .filter((concept) => !concept.invalid && concept.raw != null)
           .map((concept) => (
             <li key={concept.path}>
               <button

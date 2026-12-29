@@ -28,11 +28,46 @@ test('character entities ignore invalid concepts and sort their members', () => 
     concept('lore/not-character.md', { entity: 'group', title: '设定' }),
   ])
 
-  assert.deepEqual(index.characters.map((item) => item.id), ['hero'])
-  assert.deepEqual(index.characters[0].members.map((item) => item.path), [
-    'characters/z.md',
-    'lore/a.md',
+  assert.deepEqual(
+    index.characters.map((item) => item.id),
+    ['hero'],
+  )
+  assert.deepEqual(
+    index.characters[0].members.map((item) => item.path),
+    ['characters/z.md', 'lore/a.md'],
+  )
+})
+
+test('yaml characters are listed while plain text and non-text files stay in the tree', () => {
+  const index = buildWorldStateIndex([
+    concept('characters/role_a.yaml', {
+      entity: 'characters/role_a.yaml',
+      type: 'Character',
+      title: '角色甲',
+      raw: 'type: Character\ntitle: 角色甲\n',
+    }),
+    concept('notes.txt', {
+      type: null,
+      title: null,
+      entity: null,
+      raw: '笔记',
+    }),
+    concept('assets/cover.png', {
+      type: null,
+      title: null,
+      entity: null,
+      raw: null,
+    }),
   ])
+
+  assert.deepEqual(
+    index.characters.map((item) => [item.id, item.title]),
+    [['characters/role_a.yaml', '角色甲']],
+  )
+  assert.deepEqual(
+    index.tree.map((node) => (node.type === 'dir' ? node.path : node.concept.path)),
+    ['characters', 'assets', 'notes.txt'],
+  )
 })
 
 test('the directory tree skips index and duplicate paths and sorts folders first', () => {

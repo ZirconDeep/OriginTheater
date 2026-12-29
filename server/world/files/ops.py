@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+import yaml
+
 from server.world.events import FileOp
-from server.world.files.concepts import _parse_post, _required_field_reason, concept_from_content
+from server.world.files.concepts import (
+    _parse_post,
+    _required_field_reason,
+    is_markdown_path,
+    is_yaml_path,
+)
 from server.world.files.paths import (
     _has_hidden_segment,
     _is_plot_path,
@@ -82,29 +90,22 @@ def validate_path(path: str, *, narrative_path: str) -> str | None:
         return "world.json is program-managed"
     if _is_plot_path(path):
         return "only the round narrative may be written under plot/"
-    if not path_key(path).endswith(".md"):
-        return "concept files must be markdown"
     return None
 
 
 def validate_delete_path(path: str) -> str | None:
     """Returns a rejection reason, or None when the path may be deleted.
 
-    Deletion covers concept files and subdirectory ``index.md`` navigation
-    pages; the narrative, root ``index.md`` and ``world.json`` are never
-    deleted by a plan. Whether a non-index file really is a concept is checked
-    against its parsed content when the operation applies.
+    Deletion covers any non-reserved file (including concepts, other text
+    files, and subdirectory ``index.md`` navigation pages); files under
+    ``plot/``, root ``index.md``, and ``world.json`` are never deleted by a
+    plan.
     """
     relative_reason = _relative_path_reason(path)
     if relative_reason is not None:
         return relative_reason
-    if (
-        is_root_index(path)
-        or _same_path_key(path, WORLD_FILE)
-        or _is_plot_path(path)
-        or not path_key(path).endswith(".md")
-    ):
-        return "only concept files or subdirectory index.md may be deleted"
+    if is_root_index(path) or _same_path_key(path, WORLD_FILE) or _is_plot_path(path):
+        return "plot files, root index.md and world.json cannot be deleted"
     if is_index_path(path) and not is_exact_index_path(path):
         return "reserved path must use exact casing"
     return None
@@ -122,12 +123,32 @@ def validate_concept(content: str) -> str | None:
     return _required_field_reason(parsed[0])
 
 
+def validate_file_content(path: str, content: str) -> str | None:
+    """Validate content by file format for non-narrative, non-index paths."""
+    if is_markdown_path(path):
+        return validate_concept(content)
+    if is_yaml_path(path):
+        try:
+            yaml.safe_load(content)
+        except (yaml.YAMLError, RecursionError) as exc:
+            return f"invalid YAML: {exc}"
+        return None
+    if path.lower().endswith(".json"):
+        try:
+            json.loads(content)
+        except json.JSONDecodeError as exc:
+            return f"invalid JSON: {exc}"
+        return None
+    return None
+
+
 def apply_one(
     effects: Effects,
     operation: FileOperation,
     *,
     narrative_path: str,
     read_file: Callable[[str], str | None],
+    file_exists: Callable[[str], bool] | None = None,
 ) -> tuple[str | None, tuple[str, ...]]:
     """Apply one operation to ``effects`` in place.
 
@@ -171,13 +192,12 @@ def apply_one(
         if reason is not None:
             return outcome(None, f"dropped delete {operation.path}: {reason}")
         current = current_content(operation.path)
-        if current is None:
-            return outcome(None, f"dropped delete {operation.path}: file does not exist")
         if (
-            not is_index_path(operation.path)
-            and concept_from_content(operation.path, current) is None
+            current is None
+            and operation.path not in effects
+            and (file_exists is None or not file_exists(operation.path))
         ):
-            return outcome(None, f"dropped delete {operation.path}: not a concept file")
+            return outcome(None, f"dropped delete {operation.path}: file does not exist")
         effects[operation.path] = ("delete", None)
         return outcome("delete")
     reason = validate_path(operation.path, narrative_path=narrative_path)
@@ -204,9 +224,9 @@ def apply_one(
     if _same_path_key(operation.path, narrative_path) and not content.strip():
         return outcome(None, f"dropped {label} {operation.path}: narrative must not be empty")
     if not (_same_path_key(operation.path, narrative_path) or is_index_path(operation.path)):
-        concept_reason = validate_concept(content)
-        if concept_reason is not None:
-            return outcome(None, f"dropped {label} {operation.path}: {concept_reason}")
+        content_reason = validate_file_content(operation.path, content)
+        if content_reason is not None:
+            return outcome(None, f"dropped {label} {operation.path}: {content_reason}")
 
     effects[operation.path] = (label, content)
     return outcome(label)
@@ -260,7 +280,7 @@ def validate_ops(ops: Sequence[FileOp], *, narrative_path: str) -> str | None:
             continue
         if is_index_path(file.path):
             continue
-        concept_reason = validate_concept(file.content)
-        if concept_reason is not None:
-            return f"invalid concept {file.path!r}: {concept_reason}"
+        content_reason = validate_file_content(file.path, file.content)
+        if content_reason is not None:
+            return f"invalid content {file.path!r}: {content_reason}"
     return None

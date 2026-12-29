@@ -9,6 +9,7 @@ from pathlib import Path
 
 import frontmatter
 
+from server.world.files.concepts import _parse_yaml_document, is_markdown_path, is_yaml_path
 from server.world.files.paths import (
     _external_reason,
     _is_alias,
@@ -420,10 +421,22 @@ def _format_markdown_meta(metadata: dict[str, object]) -> str:
     return " ".join(head_parts)
 
 
+def _extract_yaml_meta(path: Path) -> dict[str, object] | None:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    parsed, valid = _parse_yaml_document(text)
+    return parsed if valid and isinstance(parsed, dict) else None
+
+
 def _format_file_entry(path: Path) -> str:
-    if not path.name.lower().endswith(".md"):
+    if is_markdown_path(path.name):
+        metadata = _extract_frontmatter(path)
+    elif is_yaml_path(path.name):
+        metadata = _extract_yaml_meta(path)
+    else:
         return path.name
-    metadata = _extract_frontmatter(path)
     if not metadata:
         return path.name
     meta = _format_markdown_meta(metadata)
@@ -486,8 +499,8 @@ def tool_list(
     By default recursion has no depth cap (``depth=None``); pass a positive
     ``depth`` (e.g. ``1``) to stop earlier. Listing the world root collapses
     top-level ``plot/`` to its entry count so rounds do not drown concept
-    directories. There is no entry count limit, and Markdown files include
-    best-effort frontmatter metadata. Hidden entries, aliases, and (unless
+    directories. There is no entry count limit, and Markdown and YAML files
+    include best-effort metadata. Hidden entries, aliases, and (unless
     ``allow_director_log`` is enabled) round ``director.jsonl`` logs are
     skipped. An absolute path is only listed when a grant covers it.
     """
