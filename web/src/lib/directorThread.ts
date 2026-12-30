@@ -53,12 +53,13 @@ export function buildDirectorThreadModel(
   const latestRound = threadRounds.length > 0 ? Math.max(...threadRounds) : null
   const latestItems =
     latestRound === null ? [] : items.filter((item) => item.round === latestRound)
+  const latestInteractionItems = latestItems.filter((item) => item.event !== 'manual_edit')
   const latestInteractionId =
     pending !== null && pending.round === latestRound
       ? pending.interaction_id
-      : (latestItems.at(-1)?.interaction_id ?? null)
+      : (latestInteractionItems.at(-1)?.interaction_id ?? null)
   const latestInteractionNo =
-    latestItems.find(
+    latestInteractionItems.find(
       (item) =>
         item.interaction_id === latestInteractionId && typeof item.interaction_no === 'number',
     )?.interaction_no ??

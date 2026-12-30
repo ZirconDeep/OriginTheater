@@ -17,7 +17,7 @@ from server.runtime import modes as runtime_modes
 from server.runtime import players as runtime_players
 from server.runtime.dirs import DataLayout
 from server.world import attribution as att
-from server.world import files, revision, rounds
+from server.world import files, manual, revision, rounds
 from server.world import views as vw
 from server.world.paths import INDEX_FILE
 
@@ -86,14 +86,19 @@ async def current(
     locks: WorldLocks,
     world_id: str,
 ) -> dict[str, Any]:
-    # Only the snapshot is taken under the lock; rendering reads world files
-    # and would otherwise hold the world lock during every status poll.
+    # Only the snapshot and idle manual-change summary run under the lock;
+    # rendering reads world files and would otherwise hold the lock per poll.
     async with locks.get(world_id):
+        live = runner.runs.run_state(world_id)
         opened = await asyncio.to_thread(inspect, layout, world_id)
         mode = await asyncio.to_thread(runtime_modes.get_mode, layout, world_id)
         status = await asyncio.to_thread(status_of, opened.path)
         rev = revision.current(opened.path)
-    live = runner.runs.run_state(world_id)
+        summary = (
+            await asyncio.to_thread(manual.changes_summary, opened.path)
+            if not live["busy"] and status.open is None
+            else manual.ManualChangesSummary(count=0, signature="")
+        )
     pending = (
         await asyncio.to_thread(approval.render, opened.path, status.pending_change_set)
         if status.pending_change_set is not None
@@ -124,6 +129,8 @@ async def current(
         "pending_change_set": pending,
         "last_decision": status.last_decision,
         "last_failure": status.last_failure,
+        "manual_changes_count": summary.count,
+        "manual_changes_sig": summary.signature,
     }
 
 
@@ -211,7 +218,12 @@ async def save_player_action(
         status = await asyncio.to_thread(status_of, opened.path)
         require_no_open(status)
         round_no = await asyncio.to_thread(rounds.target_round_number, opened.path)
-        stored = await asyncio.to_thread(rounds.write_player_action, opened.path, round_no, text)
+        try:
+            stored = await asyncio.to_thread(
+                rounds.write_player_action, opened.path, round_no, text
+            )
+        except (OSError, ValueError) as exc:
+            raise InvalidRequest(str(exc)) from exc
         await asyncio.to_thread(revision.bump, opened.path)
     logger.info(
         "World %s player action saved (round %02d, %d chars)", world_id, round_no, len(stored)

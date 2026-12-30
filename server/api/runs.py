@@ -171,4 +171,6 @@ async def run_endpoint(request: Request, world_id: str) -> RunStateResponse:
         ),
         last_decision=_decision(result["last_decision"]),
         last_failure=_failure(result["last_failure"]),
+        manual_changes_count=result["manual_changes_count"],
+        manual_changes_sig=result["manual_changes_sig"],
     )

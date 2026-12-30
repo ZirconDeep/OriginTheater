@@ -61,6 +61,22 @@ def subject(round_no: int, interaction_no: int, text: object = None) -> str:
     return f"{prefix} · {excerpt}" if excerpt else prefix
 
 
+def manual_subject(
+    paths: Sequence[str], note: object = None, *, round_no: int | None = None
+) -> str:
+    """The commit subject for a manual creative edit (in-round or out-of-round)."""
+    excerpt = _input_excerpt(note)
+    if excerpt:
+        summary = excerpt
+    elif len(paths) == 1:
+        summary = paths[0]
+    else:
+        summary = f"{paths[0]} (+{len(paths) - 1})"
+    if round_no is not None:
+        return f"round-{round_no:02d} · 手动修改 · {summary}"
+    return f"manual: {summary}"
+
+
 def message(subject: str, interaction_id: str) -> str:
     """The complete commit message: the human subject plus its one link line."""
     if not is_interaction_id(interaction_id):

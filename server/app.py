@@ -22,6 +22,7 @@ from server.api.grants import router as grants_router
 from server.api.guard import LocalGuardMiddleware
 from server.api.health import router as health_router
 from server.api.history import router as history_router
+from server.api.manual import router as manual_router
 from server.api.media import router as media_router
 from server.api.modes import router as modes_router
 from server.api.narrative import router as narrative_router
@@ -225,6 +226,7 @@ def create_app(
     api.include_router(director_router)
     api.include_router(modes_router)
     api.include_router(world_state_router)
+    api.include_router(manual_router)
     api.include_router(grants_router)
     api.include_router(history_router)
     api.include_router(settings_router)

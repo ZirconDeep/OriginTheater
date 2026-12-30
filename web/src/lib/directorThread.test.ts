@@ -128,3 +128,27 @@ test('a pending-only interaction supplies the latest round and ordinal', () => {
   assert.equal(model.headerLabel, '第2轮 · 第3次交互')
   assert.equal(model.groups[0].includePending, true)
 })
+
+test('a trailing manual_edit event keeps the latest interaction ordinal in the header', () => {
+  const items = [
+    event('u-1', 'i-1', 2, 'user', 2),
+    event('a-1', 'i-1', 2, 'assistant'),
+    event('m-1', 'i-manual', 2, 'manual_edit'),
+  ]
+
+  const model = buildDirectorThreadModel(items, null)
+
+  assert.equal(model.latestRound, 2)
+  assert.equal(model.latestInteractionNo, 2)
+  assert.equal(model.headerLabel, '第2轮 · 第2次交互')
+})
+
+test('a manual_edit-only round leaves the ordinal blank without throwing', () => {
+  const items = [event('m-1', 'i-manual', 2, 'manual_edit')]
+
+  const model = buildDirectorThreadModel(items, null)
+
+  assert.equal(model.latestRound, 2)
+  assert.equal(model.latestInteractionNo, null)
+  assert.equal(model.headerLabel, '第2轮')
+})

@@ -20,16 +20,16 @@ stale_after: "2027-03-31T00:00:00Z"
 - 审批只在导演栏处理：世界状态视图不再放待审批卡片，只提示去导演栏批准或拒绝；冲突恢复与错误提示也回到导演栏。
 - 保留 `delete` 工具与文件级净效果：`write`/`edit`/`delete` 按顺序合并，正文、`world.json` 与根 `index.md` 不可删除，`index.md` 可写入。
 - 保留批准前 `before_sha256` 校验：生成后到批准前若触碰路径被外部改动，返回 `409 conflict(reason="stale", details.paths=[...])`，待批准保持；基态取工作区字节的内容哈希，不以文件 mtime 判断。
-- 保留工作区脏检测与 `409 workspace_dirty`；不提供工作区改动列举或丢弃入口，完整外部编辑支持仍属 M5。
+- 保留工作区脏检测与 `409 workspace_dirty`；2026-12-30 起通过「世界状态」页提供统一 Diff 查看、显式提交与还原入口，以及应用内创作文件编辑，见 [D38](/decisions/key-decisions.md)（`watchfiles` 监听仍留 M5）。
 - 概念由 Markdown frontmatter 解析识别：非空 `type`/`title`/`description`，`type` 自由、路径不决定类别；可选 `entity` 把多份文件组成实体。角色实体至少含一个 `type: Character` 成员。
-- 世界树只读；玩家指针存运行时 `data/state/players.json`，按世界保存、不随世界目录复制；指定/清除不产生叙事节点。
+- 世界状态视图支持作者在线编辑/新建/删除创作文件并显式提交（见 [D38](/decisions/key-decisions.md)）；玩家指针存运行时 `data/state/players.json`，按世界保存、不随世界目录复制；指定/清除不产生叙事节点。
 - 破坏性世界更新不自动创建安全分支，以审批门禁、基态校验与 Git 历史兜底；用户可见回退/分支由 M3 提供。
 
 # 当前数据与提示词
 
 ## v3 事件
 
-`plot/round-XX/director.jsonl` 是 append-only 事件流。当前事件类型为 `user`、`model_reply`、`tool_call`、`tool_result`、`change_set`、`approved`、`rejected`、`failed`、`assistant`；公共字段包括 `event_id`、`interaction_id`、`seq`、`at`、`round` 与 `schema_version: 3`；`user` 另带交互创建时记录的 `interaction_no`。
+`plot/round-XX/director.jsonl` 是 append-only 事件流。当前事件类型为 `user`、`model_reply`、`tool_call`、`tool_result`、`change_set`、`approved`、`rejected`、`failed`、`assistant`、`manual_edit`；公共字段包括 `event_id`、`interaction_id`、`seq`、`at`、`round` 与 `schema_version: 3`；`user` 另带交互创建时记录的 `interaction_no`。
 
 - `user` 只用于当前入口：剧情为 `channel=story`，导演对话为 `channel=director`；不存在 `channel=world`。
 - `change_set` 保存有序操作、每路径净效果、`before_sha256`、说明文字与告警；不保存 `scope`/`target`。
@@ -102,7 +102,7 @@ stale_after: "2027-03-31T00:00:00Z"
 # 风险与未决
 
 - 世界更新可能大范围改写或误删概念：审批门禁、基态哈希与 Git 历史共同兜底。
-- 外部编辑仍只报错；监听、正式化与自动合并留 M5。
+- 外部编辑现已支持统一 Diff 查看、显式提交与还原（见 D38）；实时文件监听（`watchfiles`）与自动合并留 M5。
 - 玩家可选后，模型可能写第三人称或自造主角；作者可通过导演对话与玩家指针纠正。
 - 玩家指针不随世界复制：迁移后需重新指定。
 - 大范围整理仍可能超出上下文预算；真实模型遵循度按需采样，不加入隐式兜底。

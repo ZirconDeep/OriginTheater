@@ -54,6 +54,7 @@ export function AppNav({ worldId, opened }: Props) {
   const mode = runQuery.data?.mode ?? null
   const pending = runQuery.data?.pending_change_set ?? null
   const busy = runQuery.data?.busy ?? false
+  const manualChangesCount = runQuery.data?.manual_changes_count ?? 0
 
   const modeMutation = useMutation({
     mutationFn: (next: Mode) => api.setMode(worldId as string, next),
@@ -189,13 +190,25 @@ export function AppNav({ worldId, opened }: Props) {
           <NavLink
             to={`/worlds/${worldId}/state`}
             end
-            title="世界状态"
+            aria-label={
+              manualChangesCount > 0
+                ? `世界状态（${manualChangesCount} 处未提交修改）`
+                : '世界状态'
+            }
+            title={
+              manualChangesCount > 0
+                ? `世界状态（${manualChangesCount} 处未提交修改）`
+                : '世界状态'
+            }
             className={navItemClassName}
           >
             <span className="app-nav-icon" aria-hidden="true">
               ▤
             </span>
             <span className="app-nav-label">世界状态</span>
+            {manualChangesCount > 0 && (
+              <span className="badge app-nav-badge">{manualChangesCount}</span>
+            )}
           </NavLink>
         )}
         {worldId !== null && (

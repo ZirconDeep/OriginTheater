@@ -112,9 +112,18 @@ def read_player_action(world_dir: Path, round_no: int) -> str:
 def write_player_action(world_dir: Path, round_no: int, text: str) -> str:
     """Write or remove the uncommitted player-action draft; returns its text."""
     cleaned = text.strip()
+    from server.world import files
+
+    relative = player_action_relative_path(round_no)
+    if files.path_uses_alias(world_dir, relative) or not files.resolved_inside_without_hidden(
+        world_dir, relative
+    ):
+        raise ValueError("player-action path uses an alias or leaves the world")
     target = player_action_path(world_dir, round_no)
+    if target.exists() and not target.is_file():
+        raise ValueError("player-action target is not a regular file")
     if not cleaned:
-        if target.is_file():
+        if target.exists():
             target.unlink()
         return ""
     target.parent.mkdir(parents=True, exist_ok=True)

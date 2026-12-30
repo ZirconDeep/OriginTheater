@@ -115,7 +115,7 @@
   cursor: pointer;
 }
 
-.change-set-file pre {
+.change-set-file pre:not(.unified-diff) {
   background: color-mix(in srgb, currentColor 6%, transparent);
   border-radius: 4px;
   max-height: 18rem;

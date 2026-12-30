@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from server.runtime.dirs import DataLayout
 from server.world import git
 from server.world.errors import WorldCorrupt, WorldNotFound
+from server.world.files.paths import is_alias
 from server.world.world_file import WorldIdentity, read_world_identity
 
 
@@ -36,7 +38,7 @@ def list_worlds(layout: DataLayout) -> list[WorldInfo]:
     infos = [
         inspect_world(child)
         for child in layout.worlds.iterdir()
-        if child.is_dir() and not child.name.startswith(".")
+        if child.is_dir() and not child.name.startswith(".") and not is_alias(child)
     ]
     return sorted(
         infos,
@@ -99,3 +101,35 @@ def load_world(layout: DataLayout, world_id: str) -> WorldInfo:
             details={"dir_name": info.dir_name},
         )
     return info
+
+
+def find_world_by_head_id(layout: DataLayout, world_id: str) -> Path | None:
+    """Locate a world directory whose HEAD ``world.json`` matches ``world_id``.
+
+    Used only by manual-change inspection and discard so a user who
+    externally corrupted or deleted ``world.json`` can still see it and restore
+    it. A damaged unrelated repository is skipped so it cannot block recovery.
+    """
+    if not layout.worlds.is_dir():
+        return None
+    for child in layout.worlds.iterdir():
+        if (
+            not child.is_dir()
+            or child.name.startswith(".")
+            or is_alias(child)
+            or not git.is_repo(child)
+        ):
+            continue
+        try:
+            raw = git.head_blob_bytes(child, "world.json")
+        except WorldCorrupt:
+            continue
+        if raw is None:
+            continue
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("id") == world_id:
+            return child
+    return None

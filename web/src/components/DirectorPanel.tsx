@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { Link } from 'react-router-dom'
 
 import { api, apiErrorDetails, type ChangeSetPayload, type DirectorEvent, type RunState } from '../api/client'
 import { useUnmountAbortSignal } from '../hooks/useUnmountAbortSignal'
@@ -11,8 +12,9 @@ import { ErrorAlert } from './ErrorAlert'
 import { HistoryActions } from './HistoryActions'
 import { InputEditor } from './InputEditor'
 import { ChangeSetCard } from './ChangeSetCard'
-import { changeSetLabel } from './changeSetDisplay'
+import { changeSetLabel, opLabel } from './changeSetDisplay'
 import { ToolLine } from './ToolLine'
+import { UnifiedDiff } from './UnifiedDiff'
 import { UserInputNote } from './UserInputNote'
 
 type Props = {
@@ -57,6 +59,7 @@ function eventLabel(item: DirectorEvent, pendingChangeSet: ChangeSetPayload | nu
   if (item.event === 'approved') return '已批准'
   if (item.event === 'rejected') return '已拒绝'
   if (item.event === 'failed') return '生成失败'
+  if (item.event === 'manual_edit') return '手动修改'
   return item.event
 }
 
@@ -182,6 +185,23 @@ function EntryBody({
             <pre className="narrative">{item.reasoning}</pre>
           </details>
         ) : null}
+      </>
+    )
+  }
+  if (item.event === 'manual_edit') {
+    const files = item.files ?? []
+    return (
+      <>
+        {item.text ? <p className="change-set-note">{item.text}</p> : null}
+        {files.map((file) => (
+          <details key={file.path} className="change-set-file">
+            <summary>
+              <code>{file.path}</code>{' '}
+              <span className="meta">· {opLabel(file.op)}</span>
+            </summary>
+            <UnifiedDiff diff={file.diff ?? ''} />
+          </details>
+        ))}
       </>
     )
   }
@@ -518,6 +538,7 @@ export function DirectorPanel({
             : null
   const creative = run.mode === 'creative'
   const hasOpenInteraction = run.interaction_id != null
+  const hasManualChanges = run.manual_changes_count > 0
   const isInterrupted = hasOpenInteraction && !run.busy && pendingChangeSet === null
   const directorEditReason =
     historyReason ?? (creative ? null : '沉浸模式下不能编辑导演对话')
@@ -603,13 +624,20 @@ export function DirectorPanel({
         <label className="visually-hidden" htmlFor="director-message">
           和导演说点什么
         </label>
+        {creative && hasManualChanges && (
+          <p className="meta" role="status">
+            工作区有未提交的手动修改，请先
+            <Link to={`/worlds/${worldId}/state`}>前往「世界状态」提交或放弃</Link>
+            。
+          </p>
+        )}
         <div className="director-input-row">
           <textarea
             id="director-message"
             rows={2}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            disabled={busy || !creative || pendingChangeSet !== null || hasOpenInteraction}
+            disabled={busy || !creative || pendingChangeSet !== null || hasOpenInteraction || hasManualChanges}
             placeholder={
               !creative
                 ? '沉浸模式只读：推进请在剧情输入区进行，修改需先切换到创作模式'
@@ -617,7 +645,9 @@ export function DirectorPanel({
                   ? '先批准或拒绝当前变更集，再继续对话'
                   : isInterrupted
                     ? '本次交互未完成收尾，请先点击上方「取消」关闭'
-                    : '讨论剧情，或明确要求推进下一轮…'
+                    : hasManualChanges
+                      ? '工作区有未提交的手动修改，请先前往「世界状态」提交或放弃'
+                      : '讨论剧情，或明确要求推进下一轮…'
             }
           />
           <button
@@ -626,7 +656,7 @@ export function DirectorPanel({
             aria-label="发送"
             title="发送"
             disabled={
-              busy || !creative || pendingChangeSet !== null || hasOpenInteraction || !message.trim()
+              busy || !creative || pendingChangeSet !== null || hasOpenInteraction || hasManualChanges || !message.trim()
             }
             onClick={() => sendMutation.mutate(message.trim())}
           >

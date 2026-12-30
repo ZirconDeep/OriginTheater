@@ -9,10 +9,11 @@ export type HistoryGate = {
 }
 
 /**
- * Shared gating for history operations (M3-D5/M3-D6). While the status is
- * unknown (the run query is pending or errored) everything is blocked rather
- * than enabled, so an action can never race the real state. A dirty working
- * tree is not detected up front; the server reports it as `workspace_dirty`.
+ * Shared gating for history operations (M3-D5/M3-D6, D38). While the status
+ * is unknown (the run query is pending or errored) everything is blocked rather
+ * than enabled, so an action can never race the real state. Uncommitted manual
+ * changes are surfaced up front via `manual_changes_count`; server-side
+ * `workspace_dirty` remains authoritative.
  */
 export function useHistoryGate(worldId: string, enabled: boolean): HistoryGate {
   const runQuery = useRun(worldId, enabled)
@@ -24,6 +25,8 @@ export function useHistoryGate(worldId: string, enabled: boolean): HistoryGate {
     ? HISTORY_REASON_MESSAGES.generating
     : run.pending_change_set !== null
       ? HISTORY_REASON_MESSAGES.pending
-      : null
+      : run.manual_changes_count > 0
+        ? '工作区有未提交的手动修改，请先提交或放弃'
+        : null
   return { blockedReason: blocking }
 }

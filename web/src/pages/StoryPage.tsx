@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { api, historyErrorMessage, queryKeys, refreshWorld, type Trigger } from '../api/client'
 import { DirectorPanel } from '../components/DirectorPanel'
@@ -316,13 +317,16 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   const hasRound = rounds.length > 0
   const run = runQuery.data
   const pendingChangeSet = run?.pending_change_set ?? null
+  const manualChangesCount = run?.manual_changes_count ?? 0
+  const hasManualChanges = manualChangesCount > 0
   const generationBusy = generating || generateMutation.isPending
   const canAct =
     !generationBusy &&
     run !== undefined &&
     !runQuery.error &&
     pendingChangeSet === null &&
-    run.interaction_id == null
+    run.interaction_id == null &&
+    !hasManualChanges
   const playerSelectionBlocked =
     generating ||
     pendingChangeSet !== null ||
@@ -331,7 +335,9 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     runQuery.error != null
   const trigger: Trigger = storyTrigger(playerAction)
   const creative = mode === 'creative'
-  const storyInputEditable = canAct && draftReady && !saveActionMutation.isPending
+  const storyInputEditable = creative
+    ? !playerSelectionBlocked && draftReady && !saveActionMutation.isPending
+    : canAct && draftReady && !saveActionMutation.isPending
   const storyEditReason =
     historyGate.blockedReason ?? (creative ? '创作模式下剧情输入已改为玩家行动草稿，不能编辑重发' : null)
   const saveFeedbackMatchesWorld = actionSaveWorld === worldId
@@ -348,6 +354,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
         worldId={worldId}
         playerSelectionBlocked={playerSelectionBlocked}
         stateError={runQuery.error}
+        manualChangesCount={manualChangesCount}
       />
     )
   } else if (storyQuery.isPending) {
@@ -397,6 +404,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
                   currentTip={currentTip}
                   historyReason={historyGate.blockedReason}
                   storyEditReason={storyEditReason}
+                  narrativeEditBlocked={playerSelectionBlocked}
                   rollbackPending={roundRollbackMutation.isPending}
                   onRollback={(nodeSha) => {
                     if (confirmRollback()) {
@@ -432,6 +440,13 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
               正在加载玩家行动草稿…
             </p>
           ) : null}
+          {!creative && hasManualChanges && (
+            <p className="meta" role="status">
+              工作区有未提交的手动修改，请先
+              <Link to={`/worlds/${worldId}/state`}>前往「世界状态」提交或放弃</Link>
+              后再继续推进。
+            </p>
+          )}
           <div className="story-input-row">
             <textarea
               id="story-action"

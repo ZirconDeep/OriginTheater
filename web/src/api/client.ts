@@ -9,6 +9,11 @@ export type DirectorEvent = components['schemas']['DirectorEventPayload']
 export type WorldTree = components['schemas']['WorldTreeResponse']
 export type TreeConcept = components['schemas']['TreeConceptPayload']
 export type ExternalRoots = components['schemas']['ExternalRootsResponse']
+export type ManualChangesResponse = components['schemas']['ManualChangesResponse']
+export type ManualChangeFile = components['schemas']['ManualChangeFilePayload']
+export type WorldFileResponse = components['schemas']['WorldFileResponse']
+export type CommitManualChangesResult = components['schemas']['CommitManualChangesResponse']
+export type DiscardManualChangesResult = components['schemas']['DiscardManualChangesResponse']
 
 export type HistoryResponse = components['schemas']['HistoryResponse']
 export type GitHistoryNode = components['schemas']['HistoryNodePayload']
@@ -233,6 +238,7 @@ export const queryKeys = {
   directorEvents: (worldId: string) => ['world', worldId, 'events'] as const,
   playerAction: (worldId: string) => ['world', worldId, 'player-action'] as const,
   tree: (worldId: string) => ['world', worldId, 'tree'] as const,
+  changes: (worldId: string) => ['world', worldId, 'changes'] as const,
   externalRoots: (worldId: string) => ['world', worldId, 'roots'] as const,
   history: (worldId: string) => ['world', worldId, 'history'] as const,
   cleanupPreview: (worldId: string) => ['world', worldId, 'cleanup'] as const,
@@ -300,6 +306,43 @@ export const api = {
     }),
   tree: (worldId: string, signal?: AbortSignal) =>
     request<WorldTree>(`${worldPath(worldId)}/tree`, { signal }),
+  changes: (worldId: string, signal?: AbortSignal) =>
+    request<ManualChangesResponse>(`${worldPath(worldId)}/changes`, { signal }),
+  commitChanges: (worldId: string, note: string | null, signal?: AbortSignal) =>
+    request<CommitManualChangesResult>(`${worldPath(worldId)}/changes/commit`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+      signal,
+    }),
+  discardChanges: (worldId: string, paths: string[] | null, signal?: AbortSignal) =>
+    request<DiscardManualChangesResult>(`${worldPath(worldId)}/changes/discard`, {
+      method: 'POST',
+      body: JSON.stringify({ paths }),
+      signal,
+    }),
+  readWorldFile: (worldId: string, path: string, signal?: AbortSignal) =>
+    request<WorldFileResponse>(
+      `${worldPath(worldId)}/files?path=${encodeURIComponent(path)}`,
+      { signal },
+    ),
+  writeWorldFile: (
+    worldId: string,
+    path: string,
+    content: string,
+    beforeSha256: string | null,
+    signal?: AbortSignal,
+  ) =>
+    request<components['schemas']['WriteWorldFileResponse']>(`${worldPath(worldId)}/files`, {
+      method: 'PUT',
+      body: JSON.stringify({ path, content, before_sha256: beforeSha256 }),
+      signal,
+    }),
+  deleteWorldFile: (worldId: string, path: string, signal?: AbortSignal) =>
+    request<components['schemas']['DeleteWorldFileResponse']>(`${worldPath(worldId)}/files`, {
+      method: 'DELETE',
+      body: JSON.stringify({ path }),
+      signal,
+    }),
   setPlayer: (worldId: string, playerEntity: string | null, signal?: AbortSignal) =>
     request<components['schemas']['PlayerResponse']>(`${worldPath(worldId)}/player`, {
       method: 'POST',
@@ -434,7 +477,9 @@ export const HISTORY_REASON_MESSAGES: Record<string, string> = {
   generating: '生成中',
   pending: '有待批准的变更集，请先批准或拒绝',
   interrupted: '有一个交互还没结束，请先取消它',
-  workspace_dirty: '工作区有未提交改动，请先手动处理后再试',
+  workspace_dirty: '工作区有未提交的手动修改，请前往「世界状态」提交或放弃',
+  staged: 'Git 暂存区有未提交改动，请先在 Git 中取消暂存或提交',
+  forbidden_changes: '包含系统文件或不支持的文件改动，请先还原后再提交',
   branch_exists: '线路名已存在',
   node: '目标节点无效',
   line: '目标线路不存在',

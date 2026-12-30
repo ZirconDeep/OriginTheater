@@ -24,6 +24,7 @@ APPROVED = "approved"
 REJECTED = "rejected"
 FAILED = "failed"
 ASSISTANT = "assistant"
+MANUAL_EDIT = "manual_edit"
 
 EVENT_TYPES = frozenset(
     {
@@ -36,10 +37,11 @@ EVENT_TYPES = frozenset(
         REJECTED,
         FAILED,
         ASSISTANT,
+        MANUAL_EDIT,
     }
 )
 DECISIONS = frozenset({APPROVED, REJECTED})
-TERMINALS = frozenset({ASSISTANT, REJECTED, FAILED})
+TERMINALS = frozenset({ASSISTANT, REJECTED, FAILED, MANUAL_EDIT})
 
 CHANNEL_STORY = "story"
 CHANNEL_DIRECTOR = "director"
@@ -74,6 +76,7 @@ REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     REJECTED: _BASE_FIELDS + ("in_reply_to",),
     FAILED: _BASE_FIELDS + ("in_reply_to", "phase", "error"),
     ASSISTANT: _BASE_FIELDS + ("in_reply_to", "text", "raw"),
+    MANUAL_EDIT: _BASE_FIELDS + ("files",),
 }
 
 
@@ -136,6 +139,20 @@ def validate_event(event: dict) -> bool:
             return False
         return "history_allow_director_log" not in event or isinstance(
             event["history_allow_director_log"], bool
+        )
+    if ev_type == MANUAL_EDIT:
+        note = event.get("note")
+        if note is not None and not isinstance(note, str):
+            return False
+        raw_files = event.get("files")
+        if not isinstance(raw_files, list) or not raw_files:
+            return False
+        return all(
+            isinstance(item, dict)
+            and isinstance(item.get("path"), str)
+            and item.get("op") in ("create", "update", "delete")
+            and isinstance(item.get("diff"), str)
+            for item in raw_files
         )
     parent = event.get("in_reply_to")
     if not isinstance(parent, str) or not parent:
@@ -572,4 +589,29 @@ def assistant_event(
             "raw": raw,
         }
     )
+    return event
+
+
+def manual_edit_event(
+    *,
+    interaction_id: str,
+    round_no: int,
+    files: Sequence[dict],
+    note: str | None = None,
+    seq: int = 0,
+    event_id: str | None = None,
+    at: str | None = None,
+) -> dict:
+    event = _base(
+        MANUAL_EDIT,
+        interaction_id=interaction_id,
+        event_id=event_id or new_event_id(),
+        seq=seq,
+        round_no=round_no,
+        mode=None,
+        at=at,
+    )
+    event["files"] = list(files)
+    if note is not None:
+        event["note"] = note
     return event

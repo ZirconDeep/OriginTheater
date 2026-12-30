@@ -274,6 +274,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/worlds/{world_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Changes Endpoint */
+        get: operations["list_changes_endpoint_api_worlds__world_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{world_id}/changes/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Changes Endpoint */
+        post: operations["commit_changes_endpoint_api_worlds__world_id__changes_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{world_id}/changes/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Changes Endpoint */
+        post: operations["discard_changes_endpoint_api_worlds__world_id__changes_discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/worlds/{world_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read World File Endpoint */
+        get: operations["read_world_file_endpoint_api_worlds__world_id__files_get"];
+        /** Write World File Endpoint */
+        put: operations["write_world_file_endpoint_api_worlds__world_id__files_put"];
+        post?: never;
+        /** Delete World File Endpoint */
+        delete: operations["delete_world_file_endpoint_api_worlds__world_id__files_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/worlds/{world_id}/external-roots": {
         parameters: {
             query?: never;
@@ -740,6 +810,22 @@ export interface components {
             /** Loose Objects After */
             loose_objects_after: number;
         };
+        /** CommitManualChangesRequest */
+        CommitManualChangesRequest: {
+            /** Note */
+            note?: string | null;
+        };
+        /** CommitManualChangesResponse */
+        CommitManualChangesResponse: {
+            /** Commit */
+            commit: string;
+            /** Round */
+            round: number;
+            /** In Round */
+            in_round: boolean;
+            /** Files */
+            files: string[];
+        };
         /**
          * CommitPayload
          * @description A commit reduced to its display fields.
@@ -845,6 +931,16 @@ export interface components {
             /** Auto */
             auto?: boolean | null;
         };
+        /** DeleteWorldFileRequest */
+        DeleteWorldFileRequest: {
+            /** Path */
+            path: string;
+        };
+        /** DeleteWorldFileResponse */
+        DeleteWorldFileResponse: {
+            /** Path */
+            path: string;
+        };
         /**
          * DirectorEventPayload
          * @description One event of the interaction thread.
@@ -908,11 +1004,23 @@ export interface components {
             path: string;
             /** Op */
             op?: string | null;
+            /** Diff */
+            diff?: string | null;
         };
         /** DirectorMessageRequest */
         DirectorMessageRequest: {
             /** Text */
             text: string;
+        };
+        /** DiscardManualChangesRequest */
+        DiscardManualChangesRequest: {
+            /** Paths */
+            paths?: string[] | null;
+        };
+        /** DiscardManualChangesResponse */
+        DiscardManualChangesResponse: {
+            /** Discarded */
+            discarded: string[];
         };
         /** EditInputRequest */
         EditInputRequest: {
@@ -1024,7 +1132,7 @@ export interface components {
              * Allow Director Log
              * @default false
              */
-            allow_director_log?: boolean;
+            allow_director_log: boolean;
         };
         /**
          * HistoryNodePayload
@@ -1117,6 +1225,46 @@ export interface components {
              * @default false
              */
             done: boolean;
+        };
+        /** ManualChangeFilePayload */
+        ManualChangeFilePayload: {
+            /** Path */
+            path: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "create" | "update" | "delete";
+            /** Allowed */
+            allowed: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Warning */
+            warning?: string | null;
+            /**
+             * Diff
+             * @default
+             */
+            diff: string;
+            /** Before Chars */
+            before_chars?: number | null;
+            /** After Chars */
+            after_chars?: number | null;
+        };
+        /** ManualChangesResponse */
+        ManualChangesResponse: {
+            /** Staged */
+            staged?: string[];
+            /** Round */
+            round: number;
+            /** In Round */
+            in_round: boolean;
+            /** Can Commit */
+            can_commit: boolean;
+            /** Blocked Reason */
+            blocked_reason?: string | null;
+            /** Files */
+            files?: components["schemas"]["ManualChangeFilePayload"][];
         };
         /** MessageErrorPayload */
         MessageErrorPayload: {
@@ -1683,6 +1831,16 @@ export interface components {
             pending_change_set?: components["schemas"]["ChangeSetPayload"] | null;
             last_decision?: components["schemas"]["DecisionPayload"] | null;
             last_failure?: components["schemas"]["FailurePayload"] | null;
+            /**
+             * Manual Changes Count
+             * @default 0
+             */
+            manual_changes_count: number;
+            /**
+             * Manual Changes Sig
+             * @default
+             */
+            manual_changes_sig: string;
         };
         /** StoryResponse */
         StoryResponse: {
@@ -1746,6 +1904,17 @@ export interface components {
         WorkspaceResponse: {
             world: components["schemas"]["WorldPayload"] | null;
         };
+        /** WorldFileResponse */
+        WorldFileResponse: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Warning */
+            warning?: string | null;
+            /** Sha256 */
+            sha256: string;
+        };
         /** WorldListItem */
         WorldListItem: {
             /** Id */
@@ -1797,6 +1966,22 @@ export interface components {
             concepts: components["schemas"]["TreeConceptPayload"][];
             /** Player Entity */
             player_entity?: string | null;
+        };
+        /** WriteWorldFileRequest */
+        WriteWorldFileRequest: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Before Sha256 */
+            before_sha256?: string | null;
+        };
+        /** WriteWorldFileResponse */
+        WriteWorldFileResponse: {
+            /** Path */
+            path: string;
+            /** Warning */
+            warning?: string | null;
         };
     };
     responses: never;
@@ -2622,6 +2807,318 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_changes_endpoint_api_worlds__world_id__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualChangesResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    commit_changes_endpoint_api_worlds__world_id__changes_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitManualChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitManualChangesResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    discard_changes_endpoint_api_worlds__world_id__changes_discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscardManualChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscardManualChangesResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_world_file_endpoint_api_worlds__world_id__files_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldFileResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    write_world_file_endpoint_api_worlds__world_id__files_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteWorldFileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteWorldFileResponse"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_world_file_endpoint_api_worlds__world_id__files_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                world_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteWorldFileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteWorldFileResponse"];
                 };
             };
             /** @description World, change set or history node not found */

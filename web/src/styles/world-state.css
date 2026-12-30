@@ -42,6 +42,38 @@
   margin-top: 0.3rem;
 }
 
+.state-section-head {
+  align-items: center;
+  display: flex;
+  gap: 0.4rem;
+  justify-content: space-between;
+}
+
+.state-section-head .meta {
+  margin: 0;
+}
+
+.world-file-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.world-state-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.world-file-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  resize: vertical;
+  width: 100%;
+}
+
 .world-state-body {
   display: grid;
   gap: 1rem;
@@ -139,6 +171,15 @@
 
 .state-file.active code {
   font-weight: 700;
+}
+
+.state-file-changes {
+  color: color-mix(in srgb, #d97706 90%, currentColor);
+  font-weight: 600;
+}
+
+.state-file-changes .badge {
+  margin-left: auto;
 }
 
 @media (min-width: 64rem) {

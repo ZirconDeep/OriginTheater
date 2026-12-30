@@ -50,7 +50,7 @@ test('errorMessage and historyErrorMessage format known errors cleanly', () => {
     { reason: 'workspace_dirty' },
   )
   assert.equal(errorMessage(apiErr), 'pending（conflict）')
-  assert.equal(historyErrorMessage(apiErr), '工作区有未提交改动，请先手动处理后再试')
+  assert.equal(historyErrorMessage(apiErr), '工作区有未提交的手动修改，请前往「世界状态」提交或放弃')
   assert.equal(errorMessage(new Error('boom')), 'boom')
   assert.equal(errorMessage('other'), '未知错误')
 })

@@ -362,6 +362,81 @@ class RunStateResponse(BaseModel):
     pending_change_set: ChangeSetPayload | None = None
     last_decision: DecisionPayload | None = None
     last_failure: FailurePayload | None = None
+    manual_changes_count: int = 0
+    manual_changes_sig: str = ""
+
+
+class ManualChangeFilePayload(BaseModel):
+    path: str
+    op: Literal["create", "update", "delete"]
+    allowed: bool
+    reason: str | None = None
+    warning: str | None = None
+    diff: str = ""
+    before_chars: int | None = None
+    after_chars: int | None = None
+
+
+class ManualChangesResponse(BaseModel):
+    staged: list[str] = Field(default_factory=list)
+    round: int
+    in_round: bool
+    can_commit: bool
+    blocked_reason: str | None = None
+    files: list[ManualChangeFilePayload] = Field(default_factory=list)
+
+
+class WorldFileResponse(BaseModel):
+    path: str
+    content: str
+    warning: str | None = None
+    sha256: str
+
+
+class WriteWorldFileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(min_length=1, max_length=1024)
+    content: str
+    before_sha256: str | None = None
+
+
+class WriteWorldFileResponse(BaseModel):
+    path: str
+    warning: str | None = None
+
+
+class DeleteWorldFileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(min_length=1, max_length=1024)
+
+
+class DeleteWorldFileResponse(BaseModel):
+    path: str
+
+
+class CommitManualChangesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = None
+
+
+class CommitManualChangesResponse(BaseModel):
+    commit: str
+    round: int
+    in_round: bool
+    files: list[str]
+
+
+class DiscardManualChangesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    paths: list[str] | None = None
+
+
+class DiscardManualChangesResponse(BaseModel):
+    discarded: list[str]
 
 
 class DirectorMessageRequest(BaseModel):
@@ -371,6 +446,7 @@ class DirectorMessageRequest(BaseModel):
 class DirectorFilePayload(BaseModel):
     path: str
     op: str | None = None
+    diff: str | None = None
 
 
 class ToolPayload(BaseModel):

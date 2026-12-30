@@ -28,8 +28,8 @@ stale_after: "2027-03-15T00:00:00Z"
 - **重新生成（已取消，2026-10-12）**：原指针对当前完整方案的独立重生成；现以历史回退/分支承载重做（M3）。
 - **导演对话**：创作模式下导演界面的自由交互线程；用户消息是 `channel=director` 的 `user` 事件，AI 按工具循环决定纯文本回复（`assistant`，可直接在文字里提问）或提交变更集（`change_set`）；待批准时按门禁阻断，同一交互内可多次批准。
 - **世界状态读取**：只读导航和加载，不改变世界。
-- **工作区暂存（staging）**：一次交互进行中，该交互的事件（`user` / `assistant` / `tool_call` / `tool_result` / `change_set` / `approved` / `rejected` / `failed`）与已应用的变更集内容落在世界工作区但**未提交**；它是应用自有的临时状态：所有「要求干净工作区」的检查排除本轮 `director.jsonl` 与本轮已应用的变更集路径（内容哈希必须匹配），其它路径仍严格。批准不提交；终止事件提交该输入自上一个节点以来的全部事件与已应用内容。进行中的暂存不随 `git reset/clone/archive` 迁移。
-- **应用自有脏路径**：未闭合交互期间由应用自己写入、尚未提交的路径——本轮 `director.jsonl`，加上每个已应用变更集的路径。判定不只比路径：已应用路径的当前字节哈希必须等于应用完成后的期望值，否则视为外部手改并拒绝续行或提交（`failed(phase="stale")`）。这是「要求干净工作区」的唯一豁免来源。
+- **工作区暂存（staging）**：一次交互进行中，该交互的事件（`user` / `assistant` / `tool_call` / `tool_result` / `change_set` / `approved` / `rejected` / `failed`）与已应用的变更集内容落在世界工作区但**未提交**；它是应用自有的临时状态：所有「要求干净工作区」的检查排除本轮 `director.jsonl`、本轮已应用的变更集路径（内容哈希必须匹配）与当前目标轮的 `player-action.md` 草稿，其它路径仍严格。批准不提交；终止事件提交该输入自上一个节点以来的全部事件与已应用内容。进行中的暂存不随 `git reset/clone/archive` 迁移。
+- **应用自有脏路径**：未闭合交互期间由应用自己写入、尚未提交的路径——本轮 `director.jsonl`、每个已应用变更集的路径（当前字节哈希必须等于期望值，否则视为外部手改并拒绝续行或提交），加上当前目标轮的 `player-action.md` 草稿（`AppOwned.draft`）。这是「要求干净工作区」的唯一豁免来源。
 - **世界身份文件**：world 根目录的 `world.json`，记录世界 id、名称、创建时间与格式版本。
 - **玩家角色指针**：world 之外的运行时状态（`data/state/players.json`），按世界记录用户显式指定的角色实体 id；指定不产生叙事节点、不随世界目录复制，不再作为推进前提（D30）——指定时全文注入提示词，未指定时按世界设定自行叙述。
 
@@ -37,8 +37,8 @@ stale_after: "2027-03-15T00:00:00Z"
 
 - **交互（interaction）**：一次用户动作及其全部 AI 步骤（工具、变更集、批准）的逻辑分组，共享 `interaction_id`；一次用户输入产生一个 Git 节点（一次交互恰好一条 `user` 事件，D28）。交互创建时在 `user` 事件写入 `interaction_no`（1 起始的轮内序号，在该轮已有最大号 +1，重启与续行不变）；界面标题与每个交互块都显示该序号。
 - **Interaction-Id**：交互节点 commit 消息末尾唯一的一行 `Interaction-Id: <32 位小写十六进制>`，值是这次交互的 `interaction_id`；读取时用事件自带的 `interaction_id` 查当前线第一父链的这行来找到节点。无此行、非法或同一 ID 出现在多个提交时都不归属；提交主题不参与（2026-12-15）。
-- **交互事件**：`director.jsonl` 中的一行 JSON。v2 类型为 `user` / `assistant` / `proposal` / `approved` / `rejected` / `failed`；v3 为 `user` / `assistant` / `change_set` / `approved` / `rejected` / `failed` / `tool_call` / `tool_result`。公共字段 `event_id`、`interaction_id`、`seq`、`at`、`round`；`user` 额外记录必填的 `interaction_no`（正整数；旧 v3 日志缺此字段不再合法，旧世界直接删除）。版本记在每条事件的 `schema_version` 上；读取层**只认 v3**，v2 行（含 `proposal`）被忽略——文件里可以混存，但旧行不参与状态推导、分组或裁决。
-- **提交主题**：只作记录（2026-12-15 起）——`round-<两位轮号> #<interaction_no> · <用户输入摘要>`；没有用户文本时只到 `#N`，不写动作或 `world:`。摘要取首条 `user` 事件的 `text`，折叠空白并按码点截取前 24 个字符加 `…`。真正用于查找节点的是末尾 `Interaction-Id` trailer。
+- **交互事件**：`director.jsonl` 中的一行 JSON。v2 类型为 `user` / `assistant` / `proposal` / `approved` / `rejected` / `failed`；v3 为 `user` / `assistant` / `change_set` / `approved` / `rejected` / `failed` / `tool_call` / `tool_result` / `manual_edit`（轮内作者手动修改，自闭合终态，不占 `interaction_no`）。公共字段 `event_id`、`interaction_id`、`seq`、`at`、`round`；`user` 额外记录必填的 `interaction_no`（正整数；旧 v3 日志缺此字段不再合法，旧世界直接删除）。版本记在每条事件的 `schema_version` 上；读取层**只认 v3**，v2 行（含 `proposal`）被忽略——文件里可以混存，但旧行不参与状态推导、分组或裁决。
+- **提交主题**：只作记录（2026-12-15 起）——交互节点为 `round-<两位轮号> #<interaction_no> · <用户输入摘要>`（无用户文本只到 `#N`）；手动创作修改节点为 `manual: <摘要>`（轮外，无 trailer）或 `round-XX · 手动修改 · <摘要>`（轮内，带 `Interaction-Id` 关联 `manual_edit` 事件），见 [D38](/decisions/key-decisions.md)。真正用于查找节点的是末尾 `Interaction-Id` trailer。
 - **用户事件（`user`）**：唯一的请求事实源，携带 `channel`（`story` / `director`）、`kind` 与 `text`；AI 事件不复制它的内容。一个交互只有一条 `user` 事件。
 - **AI 事件**：`model_reply`（一次模型回复的逐字原文与解析出的 `calls`，续行重放的锚点）、`assistant`（纯文本收尾）、`change_set`（一组修改）、`failed`（失败/取消）、`tool_call` / `tool_result`（工具轨迹）；`approved` / `rejected` 引用变更集事件的 `event_id`（即 `change_set_id`）。变更集不再记录 `target`/`scope`：是否推进由是否包含本轮 `narrative.md` 推导。
 - **工具循环**：生成层的执行模型——模型每轮输出文字与原生工具调用（OpenAI 兼容 `tool_calls`），引擎执行 `read` / `list` / `write` / `edit` / `delete` 后把结果回灌，直到某一轮不含任何工具调用才结束；工具结果在交互历史里记完整内容，`read` 按行分页（普通行整行分页；页首行在当前页预算内放不下时用 `char_offset` 在行内续读，页尾也占同一字符预算；默认每页 8000 字符、可用 `max_chars` 按需调大），插件结果超过上限时交给模型的是尾部（[D35](/decisions/key-decisions.md)）；写入按轮折叠成变更集，**不设步数上限**。没有提问工具：想确认就写在回复文字里，本轮随之结束，作者的回复开启下一次交互。
@@ -65,7 +65,7 @@ stale_after: "2027-03-15T00:00:00Z"
 # History
 
 - **统一叙事历史**：剧情正文、世界状态和导演交互的持久可恢复历史。
-- **叙事节点**：Git 中保存一个可恢复叙事状态的 commit；**一次用户输入对应一个节点**——该输入产生的事件与已应用变更集在终止事件（`assistant` / `rejected` / `failed`）处提交为一个节点。批准不提交；一次输入内可以包含多次批准。节点没有 `category` / `round` / `action` 展示元数据，只用 commit 末尾的 `Interaction-Id` trailer 关联交互（2026-12-15）。
+- **叙事节点**：Git 中保存一个可恢复叙事状态的 commit；**一次用户输入对应一个节点**——该输入产生的事件与已应用变更集在终止事件（`assistant` / `rejected` / `failed`）处提交为一个节点；作者显式提交的手动创作修改同样形成节点（轮外无 trailer，轮内关联 `manual_edit` 事件，见 [D38](/decisions/key-decisions.md)）。批准不提交；一次输入内可以包含多次批准。节点没有 `category` / `round` / `action` 展示元数据，只用 commit 末尾的 `Interaction-Id` trailer 关联交互（2026-12-15）。
 - **回退**：当前线路移动到目标节点，目标节点之后的当前线路删除或不再可见。
 - **分支**：保留原线路，从目标节点创建并切换到新线路。
 - **垃圾回收**：回收无引用 Git 对象；M3 提供预览（不可达明细）与执行入口，明细中的节点可先「保留为线路」再回收。

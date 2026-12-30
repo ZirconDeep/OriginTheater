@@ -60,6 +60,10 @@ def _clip_for_display(value: Any) -> str | None:
     return files.tail_clip(value) if isinstance(value, str) and value else None
 
 
+def _clip_diff_for_display(value: Any) -> str | None:
+    return files.head_clip(value) if isinstance(value, str) and value else None
+
+
 def _model_call_args(
     events: list[tuple[int, int, dict, str | None]],
 ) -> dict[tuple[str, int | None, str], dict[str, Any]]:
@@ -168,6 +172,17 @@ def _event(
         return payload
     if ev_type == ev.FAILED:
         payload.error = _message_error(event["error"])
+        return payload
+    if ev_type == ev.MANUAL_EDIT:
+        payload.text = _text(event.get("note"))
+        payload.files = [
+            DirectorFilePayload(
+                path=entry["path"],
+                op=entry.get("op"),
+                diff=_clip_diff_for_display(entry.get("diff")),
+            )
+            for entry in event["files"]
+        ]
         return payload
     return payload
 

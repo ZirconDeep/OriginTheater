@@ -17,6 +17,7 @@ written to the log or replayed as stored history.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +27,7 @@ from server.engine.interaction import LoopState
 from server.llm import prompt_tree
 from server.llm.preset import HistoryNode
 from server.world import events as ev
-from server.world import rounds
+from server.world import files, rounds
 from server.world.paths import DIRECTOR_LOG_FILE
 
 
@@ -99,6 +100,38 @@ def _close_unanswered_calls(projected: list[dict], *, status: str) -> list[dict]
     return closed
 
 
+def _neutralize_tag(text: str, tag: str) -> str:
+    return re.sub(
+        rf"<\s*(/?)\s*{tag}\b",
+        lambda match: f"&lt;{match.group(1)}{tag}",
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def manual_edit_message(event: dict) -> dict:
+    """Project an in-round ``manual_edit`` event as a user-role history block."""
+    lines = [
+        "作者在本轮对话期间手动修改了以下世界文件"
+        "（已提交生效；轮初快照未重写，请以以下改动和最新世界文件为准）："
+    ]
+    note = event.get("note")
+    if isinstance(note, str) and note.strip():
+        lines.append(f"备注：{_neutralize_tag(note.strip(), 'manual_edit')}")
+    for item in event.get("files") or ():
+        path = str(item.get("path") or "")
+        op = str(item.get("op") or "update")
+        # The log keeps the whole diff; history carries its head so one long
+        # body cannot evict every other interaction from the budget.
+        diff = _neutralize_tag(files.head_clip(str(item.get("diff") or "")), "manual_edit")
+        lines.append("")
+        lines.append(f"[{op}] {_neutralize_tag(path, 'manual_edit')}")
+        if diff:
+            lines.append(diff)
+    body = "\n".join(lines)
+    return {"role": "user", "content": f"<manual_edit>\n{body}\n</manual_edit>"}
+
+
 def project_interaction(events: Sequence[dict]) -> list[dict]:
     """One completed interaction as the raw messages the model saw.
 
@@ -107,8 +140,11 @@ def project_interaction(events: Sequence[dict]) -> list[dict]:
     interaction's own messages are replayed with a fresh change-set counter,
     never mutating the live loop state. Non-assistant terminals close any
     unanswered tool calls and append the synthetic outcome message; normal
-    assistant terminals get none.
+    assistant terminals get none. An in-round manual edit projects as one
+    ``<manual_edit>`` user block carrying its unified diffs.
     """
+    if len(events) == 1 and ev.event_type(events[0]) == ev.MANUAL_EDIT:
+        return [manual_edit_message(events[0])]
     projected: list[dict] = []
     user = ev.first_user_of(events)
     if user is not None:

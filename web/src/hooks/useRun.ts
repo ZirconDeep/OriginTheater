@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { api, queryKeys, refreshWorld, type RunState } from '../api/client'
+import { pollChanged, type WorldPollSample } from '../lib/worldPoll'
 
 const BUSY_POLL_MS = 200
 const IDLE_POLL_MS = 4000
@@ -26,28 +27,34 @@ export function useRun(worldId: string, enabled: boolean, poll = false) {
 /**
  * The one polling observer, mounted once for the open world.
  *
- * The run response also carries the world revision. When that revision
- * changes, every query under the world's key is refreshed; the first
- * revision seen is only remembered, never acted on.
+ * The run response carries both the world revision and the idle manual-change
+ * signature. When either changes, every query under the world's key is
+ * refreshed; the first value seen is only remembered, never acted on. The
+ * server withholds the signature while generating or while an interaction is
+ * open, so a withheld signature is neither compared nor remembered over the
+ * last idle one.
  */
 export function useWorldPoll(worldId: string | null, enabled: boolean): void {
   const queryClient = useQueryClient()
   const query = useRun(worldId ?? '', enabled && worldId !== null, true)
-  const previous = useRef<{ worldId: string | null; rev: string } | null>(null)
+  const previous = useRef<{ worldId: string | null; sample: WorldPollSample } | null>(null)
 
   useEffect(() => {
-    const rev = query.data?.rev
-    if (rev === undefined) {
+    const run = query.data
+    if (run === undefined) {
       return
     }
-    const last = previous.current
-    if (last === null || last.worldId !== worldId) {
-      previous.current = { worldId, rev }
-      return
+    const next: WorldPollSample = {
+      rev: run.rev,
+      manualSig: run.busy || run.interaction_id != null ? null : run.manual_changes_sig,
     }
-    if (last.rev !== rev) {
-      previous.current = { worldId, rev }
+    const last = previous.current?.worldId === worldId ? previous.current.sample : null
+    if (pollChanged(last, next)) {
       refreshWorld(queryClient, worldId ?? '')
     }
-  }, [query.data?.rev, queryClient, worldId])
+    previous.current = {
+      worldId,
+      sample: { rev: next.rev, manualSig: next.manualSig ?? last?.manualSig ?? null },
+    }
+  }, [query.data, queryClient, worldId])
 }

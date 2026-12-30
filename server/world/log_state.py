@@ -297,7 +297,7 @@ def app_owned_paths(world_dir: Path) -> AppOwned:
     round's player-action file is an app-owned editable draft and is exempt by
     path (not by hash) while it stays uncommitted.
     """
-    opened = open_interaction(world_dir)
+    opened = status_snapshot(world_dir).open
     round_no = opened.round_no if opened is not None else rounds.target_round_number(world_dir)
     draft = rounds.round_relative_path(round_no, PLAYER_ACTION_FILE)
     if opened is None:

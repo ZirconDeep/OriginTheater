@@ -20,24 +20,30 @@ _WINDOWS_RESERVED_NAMES = frozenset(
 )
 
 
-def _path_parts(path: str) -> list[str] | None:
+def _path_parts(path: str, *, host_guard: bool = True) -> list[str] | None:
     """The normalised segments of a world-relative path, or None when unsafe.
 
-    ``:`` is refused outright: on Windows ``C:foo`` is a drive-relative path and
-    NTFS resolves it against the process working directory, which is a way out
-    of the world. Backslashes are refused for the same reason. A segment with
-    surrounding dots or spaces is refused too: Windows strips them, so
-    ``lore./x.md`` and ``lore /x.md`` would name the real ``lore/x.md`` while
-    the recorded path differs, which desynchronises the applied-path hashes.
-    Reserved device names are refused for the same reason as in Git refs.
+    The structural checks (empty, NUL, absolute, backslash, empty/``.``/``..``
+    segments) hold on every host. ``host_guard`` adds the Windows-only rules:
+    ``:`` is refused because ``C:foo`` is a drive-relative path that NTFS
+    resolves against the process working directory, a way out of the world; a
+    segment with surrounding dots or spaces is refused because Windows strips
+    them, so ``lore./x.md`` and ``lore /x.md`` would name the real ``lore/x.md``
+    while the recorded path differs, which desynchronises the applied-path
+    hashes; reserved device names are refused as in Git refs. Only callers that
+    restore what the host itself already holds may switch it off.
 
     Being conservative here is free: the model writes the paths it is told to
     write, and the world bundle never needs a trailing dot to be meaningful.
     """
-    if not path or "\x00" in path or path.startswith("/") or "\\" in path or ":" in path:
+    if not path or "\x00" in path or path.startswith("/") or "\\" in path:
         return None
     parts = path.split("/")
     if any(part in ("", ".", "..") for part in parts):
+        return None
+    if not host_guard:
+        return parts
+    if ":" in path:
         return None
     for part in parts:
         if part != part.strip() or part != part.rstrip("."):
@@ -110,9 +116,14 @@ def _is_alias(path: Path) -> bool:
     return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def relative_path_parts(path: str) -> tuple[str, ...] | None:
-    """Validated relative path segments inside a world, or ``None`` if unsafe."""
-    return _path_parts(path)
+def relative_path_parts(path: str, *, host_guard: bool = True) -> tuple[str, ...] | None:
+    """Validated relative path segments inside a world, or ``None`` if unsafe.
+
+    ``host_guard=False`` keeps only the structural checks, for callers that act
+    on paths the host filesystem already accepted (restoring an external file).
+    """
+    parts = _path_parts(path, host_guard=host_guard)
+    return tuple(parts) if parts is not None else None
 
 
 def path_uses_alias(world_dir: Path, path: str) -> bool:
@@ -176,6 +187,40 @@ def read_world_bytes(world_dir: Path, path: str) -> bytes | None:
     if resolved is None:
         return None
     return resolved.read_bytes()
+
+
+def has_hidden_segment(path: str) -> bool:
+    """Whether any component in a POSIX path starts with ``.``."""
+    return _has_hidden_segment(path)
+
+
+def is_alias(path: Path) -> bool:
+    """Whether ``path`` is a symlink, Windows junction or reparse point."""
+    return _is_alias(path)
+
+
+def resolved_inside_without_hidden(world_dir: Path, path: str) -> bool:
+    """Whether ``path`` resolves inside ``world_dir`` without entering hidden dirs."""
+    parts = _path_parts(path)
+    if parts is None:
+        return False
+    target = world_dir.joinpath(*parts)
+    resolved = _resolved_inside(world_dir, target)
+    if resolved is None:
+        return False
+    root = world_dir.resolve()
+    return resolved == root or not _hidden_resolved(world_dir, resolved)
+
+
+def prune_empty_parents(root: Path, start: Path) -> None:
+    """Remove empty parent directories starting at ``start``, stopping at ``root``."""
+    current = start
+    while current != root:
+        try:
+            current.rmdir()
+        except OSError:
+            break
+        current = current.parent
 
 
 def _has_hidden_segment(path: str) -> bool:

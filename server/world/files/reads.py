@@ -49,6 +49,19 @@ def tail_clip(text: str) -> str:
     return prefix + (text[-keep:] if keep else "")
 
 
+def head_clip(text: str, limit: int = READ_CHAR_LIMIT) -> str:
+    """A unified diff for the model or the browser: over the limit, its head.
+
+    The cut lands on a line boundary so the file and hunk headers stay intact;
+    the whole diff stays in the log.
+    """
+    if len(text) <= limit:
+        return text
+    cut = text.rfind("\n", 0, limit)
+    head = text[:cut] if cut > 0 else text[:limit]
+    return f"{head}\n…（后续差异已省略）"
+
+
 def _split_lines(text: str) -> list[str]:
     """The text's lines, each with its own newline, split on ``\\n`` alone.
 

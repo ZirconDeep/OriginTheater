@@ -10,7 +10,8 @@ import heapq
 import logging
 import os
 import re
-from collections.abc import Iterator
+import stat
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,9 +20,11 @@ from dulwich import porcelain
 from dulwich.diff_tree import tree_changes
 from dulwich.errors import NotGitRepository
 from dulwich.gc import GCStats, find_unreachable_objects, garbage_collect
-from dulwich.objects import Commit
+from dulwich.object_store import tree_lookup_path
+from dulwich.objects import Blob, Commit
 from dulwich.repo import Repo
 
+from server.runtime.fs import write_bytes_atomic
 from server.world.errors import WorkspaceInconsistent, WorldCorrupt
 from server.world.paths import DEFAULT_LINE
 
@@ -246,6 +249,199 @@ def reset_index(path: Path) -> None:
     """Reset the index to HEAD without touching the working tree."""
     with repo_at(path) as repo:
         porcelain.reset(repo, mode="mixed", treeish="HEAD")
+
+
+def _head_tree_sha(repo: Repo) -> bytes | None:
+    try:
+        head_sha = repo.head()
+    except KeyError:
+        return None
+    commit = commit_at(repo, head_sha)
+    return commit.tree if commit is not None else None
+
+
+def _head_blob_bytes(repo: Repo, rel_path: str, *, tree_sha: bytes | None = None) -> bytes | None:
+    if tree_sha is None:
+        tree_sha = _head_tree_sha(repo)
+    if tree_sha is None:
+        return None
+    try:
+        _mode, obj_sha = tree_lookup_path(
+            repo.object_store.__getitem__, tree_sha, rel_path.encode("utf-8")
+        )
+    except (KeyError, ValueError):
+        return None
+    try:
+        obj = repo.object_store[obj_sha]
+    except (KeyError, ValueError, AssertionError):
+        return None
+    if not isinstance(obj, Blob):
+        return None
+    return obj.as_raw_string()
+
+
+def _head_tree_paths(repo: Repo, *, tree_sha: bytes | None = None) -> set[str]:
+    if tree_sha is None:
+        tree_sha = _head_tree_sha(repo)
+    if tree_sha is None:
+        return set()
+    return {
+        entry.path.decode("utf-8", "replace")
+        for entry in repo.object_store.iter_tree_contents(tree_sha)
+    }
+
+
+def head_blob_bytes(path: Path, rel_path: str) -> bytes | None:
+    """The raw bytes of ``rel_path`` at HEAD, or None when absent or non-blob."""
+    with repo_at(path) as repo:
+        return _head_blob_bytes(repo, rel_path)
+
+
+def head_has_path(path: Path, rel_path: str) -> bool:
+    """Whether ``rel_path`` exists as a blob at HEAD."""
+    return head_blob_bytes(path, rel_path) is not None
+
+
+def head_tree_paths(path: Path) -> set[str]:
+    """Every tracked POSIX path in the HEAD commit tree."""
+    with repo_at(path) as repo:
+        return _head_tree_paths(repo)
+
+
+def head_snapshot(
+    path: Path, rel_paths: Sequence[str]
+) -> tuple[dict[str, bytes | None], set[str]]:
+    """Open the repo once and return ``(blobs_by_path, all_head_paths)``."""
+    with repo_at(path) as repo:
+        tree_sha = _head_tree_sha(repo)
+        blobs = {rel: _head_blob_bytes(repo, rel, tree_sha=tree_sha) for rel in rel_paths}
+        all_paths = _head_tree_paths(repo, tree_sha=tree_sha)
+    return blobs, all_paths
+
+
+def _has_git_segment(parts: Sequence[str]) -> bool:
+    return any(part.lower() == ".git" for part in parts)
+
+
+def _ensure_safe_dir(root: Path, directory: Path, rel: str) -> None:
+    resolved = directory.resolve()
+    if resolved != root and not resolved.is_relative_to(root):
+        raise ValueError(f"path escapes the world directory: {rel!r}")
+    if resolved != root and _has_git_segment(resolved.relative_to(root).parts):
+        raise ValueError(f"refusing to discard .git path: {rel!r}")
+
+
+def _unlink_alias(target: Path) -> None:
+    if os.name == "nt":
+        try:
+            attrs = os.lstat(target).st_file_attributes
+        except (OSError, AttributeError):
+            attrs = 0
+        if attrs & stat.FILE_ATTRIBUTE_DIRECTORY:
+            os.rmdir(target)
+            return
+    target.unlink()
+
+
+def discard_paths(path: Path, paths: Sequence[str]) -> None:
+    """Restore ``paths`` to HEAD (or delete untracked ones) without touching others.
+
+    Non-``.git`` hidden files (e.g. ``.obsidian/``, ``.env``, ``.DS_Store``)
+    are allowed so users can recover from external editors creating them.
+    ``.git`` (including resolved Windows 8.3 names), traversal and escapes are
+    refused. Directory junctions and symlinks are removed without following
+    them, and untracked removals run before tracked restores so NTFS
+    case-collisions never unlink a just-restored file.
+
+    The Windows-only segment rules are skipped off Windows: a path the host
+    filesystem already accepted (``notes/10:30.md``) must stay restorable.
+    """
+    from server.world.files import is_alias, prune_empty_parents, relative_path_parts
+    from server.world.paths import existing_path_case, path_key
+
+    host_guard = os.name == "nt"
+    root = path.resolve()
+    validated: list[tuple[str, tuple[str, ...]]] = []
+    for rel in paths:
+        parts = relative_path_parts(rel, host_guard=host_guard)
+        if parts is None or _has_git_segment(parts):
+            raise ValueError(f"refusing to discard unsafe path: {rel!r}")
+        validated.append((rel, tuple(parts)))
+
+    with repo_at(path) as repo:
+        tree_sha = _head_tree_sha(repo)
+        blobs = {
+            rel: _head_blob_bytes(repo, rel, tree_sha=tree_sha) for rel, _parts in validated
+        }
+        head_paths = _head_tree_paths(repo, tree_sha=tree_sha)
+        head_by_key = {path_key(p): p for p in head_paths}
+        untracked_items = [(rel, parts) for rel, parts in validated if blobs[rel] is None]
+        tracked_items = [(rel, parts) for rel, parts in validated if blobs[rel] is not None]
+        tracked_set = {rel for rel, _parts in tracked_items}
+        for rel, _parts in untracked_items:
+            canonical = head_by_key.get(path_key(rel))
+            if canonical is None or canonical in tracked_set:
+                continue
+            blob = _head_blob_bytes(repo, canonical, tree_sha=tree_sha)
+            if blob is None:
+                continue
+            blobs[canonical] = blob
+            canonical_parts = relative_path_parts(canonical, host_guard=host_guard)
+            if canonical_parts is not None and not _has_git_segment(canonical_parts):
+                tracked_items.append((canonical, canonical_parts))
+                tracked_set.add(canonical)
+
+    # 1. Remove untracked files/aliases first so case-colliding restores stay intact.
+    for rel, parts in untracked_items:
+        current = path
+        unlinked_ancestor = False
+        for part in parts[:-1]:
+            current = current / part
+            if os.path.lexists(current) and is_alias(current):
+                _ensure_safe_dir(root, current.parent, rel)
+                _unlink_alias(current)
+                prune_empty_parents(path, current.parent)
+                unlinked_ancestor = True
+                break
+        if unlinked_ancestor:
+            continue
+        target = path.joinpath(*parts)
+        if os.path.lexists(target):
+            if is_alias(target):
+                _ensure_safe_dir(root, target.parent, rel)
+                _unlink_alias(target)
+            else:
+                resolved = target.resolve()
+                if resolved != root and not resolved.is_relative_to(root):
+                    raise ValueError(f"path escapes the world directory: {rel!r}")
+                if resolved != root and _has_git_segment(resolved.relative_to(root).parts):
+                    raise ValueError(f"refusing to discard .git path: {rel!r}")
+                if target.is_dir():
+                    raise ValueError(f"refusing to remove directory: {rel!r}")
+                target.unlink()
+        prune_empty_parents(path, target.parent)
+
+    # 2. Restore tracked blobs from HEAD with exact casing.
+    for rel, parts in tracked_items:
+        current = path
+        for part in parts[:-1]:
+            current = current / part
+            if os.path.lexists(current) and is_alias(current):
+                raise ValueError(f"path uses a symbolic link or junction alias: {rel!r}")
+        target = path.joinpath(*parts)
+        _ensure_safe_dir(root, target.parent, rel)
+        if os.path.lexists(target) and is_alias(target):
+            _unlink_alias(target)
+        actual_case = existing_path_case(path, rel)
+        if actual_case is not None and actual_case != rel:
+            mismatched = path.joinpath(*actual_case.split("/"))
+            if os.path.lexists(mismatched) and not mismatched.is_dir():
+                mismatched.unlink()
+                prune_empty_parents(path, mismatched.parent)
+        if target.exists() and target.is_dir():
+            raise ValueError(f"refusing to overwrite directory: {rel!r}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_bytes_atomic(target, blobs[rel])
 
 
 @dataclass(frozen=True)

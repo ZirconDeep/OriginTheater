@@ -80,6 +80,8 @@ def stale_applied(world_dir: Path, applied: Sequence[ev.FileOp]) -> list[str]:
 
 
 def owns_path(world_dir: Path, path: str, owned: ev.AppOwned) -> bool:
+    if files.path_uses_alias(world_dir, path):
+        return False
     if owned.log is not None and same_file_path(world_dir, path, owned.log):
         return True
     if owned.draft is not None and same_file_path(world_dir, path, owned.draft):
@@ -593,6 +595,46 @@ def finalize_interaction(
         ls.invalidate_status_cache(world_dir)
     revision.bump(world_dir)
     logger.info("Interaction committed on %s: %s", line, tip[:12])
+    return tip
+
+
+def commit_manual_edit(
+    world_dir: Path,
+    *,
+    line: str,
+    round_no: int,
+    paths: Sequence[str],
+    message: str,
+    record: dict | None = None,
+) -> str:
+    """Commit manual creative edits, optionally appending one in-round log event.
+
+    When ``record`` is provided (an in-round edit after the round prefix was
+    frozen), it is appended to that round's ``director.jsonl`` and committed
+    atomically with ``paths`` inside the same transaction.
+    """
+    if not paths:
+        raise ValueError("a manual commit needs at least one path")
+    commit_paths = sorted(set(paths))
+    log_relative: str | None = None
+    if record is not None:
+        log_relative = rounds.round_relative_path(round_no, DIRECTOR_LOG_FILE)
+        commit_paths = sorted({log_relative, *commit_paths})
+    transaction = _Transaction(world_dir, line, owned=ev.AppOwned(), track_git=True)
+    try:
+        if record is not None:
+            transaction.snapshot(director_log_path(world_dir, round_no))
+            transaction.mkdirs(round_dir(world_dir, round_no))
+            rounds.append_records(world_dir, round_no, (record,))
+        tip = git.commit_paths(world_dir, message=message, line=line, paths=commit_paths)
+    except BaseException as exc:
+        _abort(transaction, exc, wrap=False)
+    finally:
+        if record is not None:
+            ev.invalidate_round_cache(world_dir, round_no)
+            ls.invalidate_status_cache(world_dir)
+    revision.bump(world_dir)
+    logger.info("Manual edit committed on %s: %s (%d file(s))", line, tip[:12], len(paths))
     return tip
 
 
