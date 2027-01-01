@@ -19,7 +19,7 @@ M0–M3、M3.5、R2 生成层重做、M4 提示词树、插件系统（M4.5，�
 5. M3.5 验证在界面内完成模型提供商配置、连通性排障与模型名发现（2026-10-21 插入并交付，M5 交付的前置）。
 6. M4 已验证自由树形提示词与显式路径引用（2026-11-11 交付）。
 7. 插件系统（M4.5，框架与内置子代理插件已实现）验证「宿主只提供动词」的插座。
-8. M5 验证 `watchfiles` 实时监听、分发完善与迁移体验（手动修改 Diff/显式提交/还原与应用内编辑已由 [D38](/decisions/key-decisions.md) 完成）。
+8. M5 进行中：双平台 CI、tag 触发 Draft Release 预构建 SPA 分发与免 Node 交互装 `uv` 的双模式启动脚本已实现；待按需补齐单实例 lockfile、端口占用处理、`watchfiles` 实时监听、排障 runbook 与迁移体验（手动修改 Diff/显式提交/还原与应用内编辑已由 [D38](/decisions/key-decisions.md) 完成）。
 
 世界与角色维护排在历史之前：它是产品核心能力，复用 M1 的方案状态机与单 commit 写入，不引入新的节点语义，可先行落地。
 
@@ -28,7 +28,7 @@ M0–M3、M3.5、R2 生成层重做、M4 提示词树、插件系统（M4.5，�
 # Remaining Details
 
 - 插件系统：框架与内置子代理插件已实现（图像、朗读已拆出为独立插件仓库）。
-- M5 的 `watchfiles` 实时目录监听，以及分发（预构建前端、端口/单实例锁、排障 runbook）与迁移体验。
+- M5 的单实例 lockfile、端口占用处理、`watchfiles` 实时目录监听、排障 runbook 与迁移体验验证（CI、Draft Release 预构建前端打包与免 Node 启动脚本已实现）。
 - Post-MVP 能力的优先排序。
 
 关联：[MVP Stages](/plans/mvp-stages.md)、[Open Questions](/open-questions.md)。

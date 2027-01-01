@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag matching pyproject.toml version (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  package-and-release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          tag="${INPUT_TAG:-$REF_NAME}"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Build frontend
+        run: |
+          npm ci --prefix web
+          npm run build --prefix web
+
+      - name: Package release archives
+        run: uv run --python 3.11 --no-project python scripts/package_release.py --tag "$RELEASE_TAG" --out-dir dist-release
+
+      - name: Smoke-test extracted archive without Node.js
+        run: |
+          set -eu
+          (cd dist-release && sha256sum -c SHA256SUMS.txt)
+          unzip -tq "dist-release/OriginTheater-${RELEASE_TAG}.zip"
+          mkdir -p /tmp/smoke-release
+          tar -xzf "dist-release/OriginTheater-${RELEASE_TAG}.tar.gz" -C /tmp/smoke-release
+          app_dir="/tmp/smoke-release/OriginTheater-${RELEASE_TAG}"
+          test -f "$app_dir/web/dist/index.html"
+          test ! -d "$app_dir/web/src"
+          test ! -d "$app_dir/server/tests"
+          test -x "$app_dir/scripts/start.sh"
+          uv_dir="$(dirname "$(command -v uv)")"
+          mkdir -p /tmp/uv-only
+          ln -sf "$uv_dir/uv" /tmp/uv-only/uv
+          (
+            cd "$app_dir"
+            export PATH="/tmp/uv-only:/usr/bin:/bin"
+            if command -v node >/dev/null 2>&1 || command -v npm >/dev/null 2>&1; then
+              echo "ERROR: node/npm still visible in isolated PATH" >&2
+              exit 1
+            fi
+            set +e
+            sh scripts/start.sh --rebuild --no-browser
+            rebuild_rc=$?
+            set -e
+            if [ "$rebuild_rc" -ne 2 ]; then
+              echo "ERROR: expected --rebuild exit code 2 in prebuilt mode, got $rebuild_rc" >&2
+              exit 1
+            fi
+            uv sync --frozen --no-dev
+            if uv run --no-sync python -c "import pytest" 2>/dev/null; then
+              echo "ERROR: pytest should not be installed in prebuilt release environment" >&2
+              exit 1
+            fi
+            uv run --no-sync python -c "from pathlib import Path; from server.app import create_app, resolve_web_dist; app = create_app(); assert (resolve_web_dist() / 'index.html').is_file(); print(app.title)"
+          )
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -- \
+            "dist-release/OriginTheater-${RELEASE_TAG}.zip" \
+            "dist-release/OriginTheater-${RELEASE_TAG}.tar.gz" \
+            "dist-release/SHA256SUMS.txt" \
+            --draft \
+            --title "OriginTheater ${RELEASE_TAG}" \
+            --generate-notes
+          gh release create "$RELEASE_TAG" "$@"

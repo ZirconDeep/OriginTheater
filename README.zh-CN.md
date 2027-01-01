@@ -39,11 +39,21 @@ OriginTheater 提供可视化的树形提示词工作台，支持自由分组、
 
 ### 环境要求
 
-- [uv](https://docs.astral.sh/uv/)：自动管理 Python 3.11+ 环境与依赖，无需预装 Python。
-- Node.js `20.19+` 或 `22.12+`（含 `npm`）：首次启动自动构建前端时需要。
 - 一个**支持原生工具调用（`tools`）**的 OpenAI 兼容模型接口（如 Ollama、LM Studio 或任意兼容云端 API）。
+- [uv](https://docs.astral.sh/uv/)：自动管理 Python 3.11+ 环境与依赖，无需预装 Python；若未安装，启动脚本会交互询问是否自动安装。
+- **预构建发行包**：**无需安装 Node.js、Python 或 Git**。
+- **从源码运行**：需要 Node.js `20.19+` 或 `22.12+`（含 `npm`），仅在首次构建或重建前端时用到。
 
-### 启动运行
+### 方式一：预构建发行包（推荐）
+
+1. 前往 **GitHub Releases** 下载最新压缩包（Windows / 通用选 `OriginTheater-v*.zip`，Linux / macOS 选 `OriginTheater-v*.tar.gz`）并解压到任意目录。
+2. **Windows**：双击 `start.bat`（或在终端执行 `.\start.bat`）。
+   **Linux / macOS**（需要 `curl`）：执行 `sh scripts/start.sh`。
+3. 如未安装 `uv`，启动脚本会提示自动安装，随后同步运行环境并自动打开浏览器。
+
+后续升级：停止旧服务 → 将新版压缩包解压到**新目录** → 把旧目录中的 `data/` 文件夹移过去 → 重新启动即可（不建议直接覆盖解压，避免残留旧文件）。
+
+### 方式二：从源码运行
 
 ```sh
 git clone https://github.com/ZirconDeep/OriginTheater.git
@@ -62,9 +72,9 @@ cd OriginTheater
 sh scripts/start.sh
 ```
 
-启动脚本会自动同步依赖、构建前端并拉起本地服务，就绪后自动打开浏览器；若服务已在运行，则直接打开页面。
+启动脚本会自动同步依赖、在产物缺失或过期时构建前端并拉起本地服务，就绪后自动打开浏览器；若服务已在运行，则直接打开页面。
 
-常用参数：Windows 支持 `-NoBrowser` / `-Rebuild`，Linux & macOS 支持 `--no-browser` / `--rebuild`。
+常用参数：Windows 支持 `-NoBrowser`（通用）与 `-Rebuild`（仅源码模式），Linux & macOS 支持 `--no-browser` 与 `--rebuild`。
 
 <details>
 <summary>手动分步启动</summary>

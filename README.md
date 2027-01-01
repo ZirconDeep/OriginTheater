@@ -39,13 +39,23 @@ OriginTheater includes a visual tree-based prompt workbench with grouping, nesti
 
 ### Requirements
 
-- [uv](https://docs.astral.sh/uv/): manages Python 3.11+ and dependencies automatically (no pre-installed Python needed).
-- Node.js `20.19+` or `22.12+` (with `npm`): required to build the frontend on first launch.
 - An OpenAI-compatible model endpoint with **native tool calling (`tools`)** support (such as Ollama, LM Studio, or any compatible cloud API).
+- [uv](https://docs.astral.sh/uv/): manages Python 3.11+ and dependencies automatically (no pre-installed Python needed). If `uv` is missing, the launch script can offer to install it interactively.
+- **Prebuilt Release**: **no Node.js, Python, or Git required**.
+- **From Source**: Node.js `20.19+` or `22.12+` (with `npm`), only needed when building or rebuilding the frontend.
 
 > **Note**: The web interface and built-in default prompt preset are currently in Simplified Chinese.
 
-### Launch
+### Option 1: Prebuilt Release (Recommended)
+
+1. Download the latest archive from **GitHub Releases** (`OriginTheater-v*.zip` for Windows / general use, or `OriginTheater-v*.tar.gz` for Linux / macOS) and extract it to a folder of your choice.
+2. **Windows**: double-click `start.bat` (or run `.\start.bat` in a terminal).
+   **Linux / macOS** (requires `curl`): run `sh scripts/start.sh`.
+3. If `uv` is not installed yet, the launcher prompts to install it automatically, then syncs the runtime environment and opens your browser.
+
+To upgrade later: stop the running server, extract the new release into a fresh folder, move your existing `data/` folder over, and launch again.
+
+### Option 2: Run from Source
 
 ```sh
 git clone https://github.com/ZirconDeep/OriginTheater.git
@@ -64,9 +74,9 @@ cd OriginTheater
 sh scripts/start.sh
 ```
 
-The launcher syncs dependencies, builds the frontend when needed, starts the local server, and opens your browser automatically (or opens it directly if already running).
+The launcher syncs dependencies, builds the frontend when missing or outdated, starts the local server, and opens your browser automatically (or opens it directly if already running).
 
-Options: `-NoBrowser` / `-Rebuild` on Windows; `--no-browser` / `--rebuild` on Linux & macOS.
+Options: `-NoBrowser` (both modes) and `-Rebuild` (source mode only) on Windows; `--no-browser` and `--rebuild` on Linux & macOS.
 
 <details>
 <summary>Manual step-by-step launch</summary>

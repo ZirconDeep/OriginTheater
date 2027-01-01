@@ -41,6 +41,11 @@ Git 选 dulwich 是为了不依赖系统 git、可直接打包；只需 ref 移�
 
 # Distribution
 
-采用 uv 驱动的 bootstrap：引导安装 uv，由 `uv sync` 建立环境并启动，用户无需预装 Python。前端通过 `npm run build --prefix web` 构建；`start.bat` / `scripts/start.sh` 会在缺失或过期时自动安装依赖并重建 `web/dist`（需要 Node/npm）。PyInstaller/Nuitka 单文件夹包和 Docker 作为后续可选通道。
+仓库仅保留源码，`web/dist/` 不入库。采用双模式启动与 Release 预构建分发：
+
+- **预构建发行包（GitHub Releases）**：推送 `v*` tag 后，GitHub Actions 先以双平台 CI（Linux + Windows）作为门禁，通过后再构建前端，经 `scripts/package_release.py` 打成不含测试与开发工具的干净归档（`.zip` / `.tar.gz` 及校验和清单），以 Draft Release 发布。发行包不含前端源码，启动只需要 `uv`（未检测到时启动脚本交互式询问并自动安装），不需要 Node.js、Python 或 Git。
+- **源码模式**：启动脚本自行同步 Python 环境，只有在前端产物缺失、过期或显式要求重建时才需要 Node 来构建前端。升级发行包建议解压至新目录并迁入 `data/`。
+
+PyInstaller/Nuitka 单文件夹包和 Docker 作为后续可选通道。
 
 关联：[System Overview](/architecture/system-overview.md)、[Module Relationships](/architecture/module-relationships.md)、[Key Decisions](/decisions/key-decisions.md)。

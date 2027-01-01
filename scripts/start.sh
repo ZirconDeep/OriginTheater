@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# 一键启动：检查依赖、必要时安装并构建前端，然后启动单进程并打开浏览器。
-# 选项：--no-browser 不打开浏览器；--rebuild 强制重建前端。
+# 一键启动：支持预构建发行包（免 Node.js）与源码模式；缺少 uv 时可交互式安装。
+# 选项：--no-browser 不打开浏览器；--rebuild 仅源码模式可用，强制重建前端。
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -47,49 +47,123 @@ open_browser() {
     fi
 }
 
+print_uv_manual_help() {
+    echo "请手动安装 uv 后重试：" >&2
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+    echo "文档：https://docs.astral.sh/uv/getting-started/installation/" >&2
+}
+
+ensure_uv() {
+    if command -v uv >/dev/null 2>&1; then
+        return 0
+    fi
+    for candidate in "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv"; do
+        if [ -x "$candidate" ]; then
+            PATH="$(dirname "$candidate"):$PATH"
+            export PATH
+            return 0
+        fi
+    done
+    if [ -t 0 ]; then
+        echo "未检测到 uv。OriginTheater 需要 uv 来自动管理 Python 环境（无需手动安装 Python）。"
+        printf '是否现在自动安装 uv？[Y/n] '
+        if ! read -r answer; then
+            echo ""
+            print_uv_manual_help
+            exit 1
+        fi
+        case $answer in
+            '' | [yY] | [yY][eE][sS])
+                installer=$(curl -LsSf https://astral.sh/uv/install.sh)
+                printf '%s\n' "$installer" | sh
+                PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+                export PATH
+                if ! command -v uv >/dev/null 2>&1; then
+                    echo "uv 已安装但尚未进入当前终端 PATH，请重启终端后重试。" >&2
+                    exit 1
+                fi
+                return 0
+                ;;
+            *)
+                print_uv_manual_help
+                exit 1
+                ;;
+        esac
+    fi
+    echo "未检测到 uv（当前为非交互终端，无法自动询问安装）。" >&2
+    print_uv_manual_help
+    exit 1
+}
+
+if ! command -v curl >/dev/null 2>&1; then
+    echo "curl 不在 PATH 中" >&2
+    exit 1
+fi
+
+has_frontend_source=0
+if [ -d "$root/web/src" ] && [ -f "$root/web/package.json" ]; then
+    has_frontend_source=1
+fi
+
+if [ "$has_frontend_source" -eq 0 ] && [ "$rebuild" -eq 1 ]; then
+    echo "当前为预构建发行包，不含前端源码，不支持 --rebuild" >&2
+    exit 2
+fi
+
 if server_ready; then
+    if [ "$rebuild" -eq 1 ]; then
+        echo "OriginTheater 已在运行：$base_url；--rebuild 需要先停止服务" >&2
+        exit 1
+    fi
     echo "OriginTheater 已在运行：$base_url"
     [ "$no_browser" -eq 1 ] || open_browser
     exit 0
 fi
 
-for tool in uv npm curl; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "$tool 不在 PATH 中" >&2
-        exit 1
-    fi
-done
+ensure_uv
 
 cd "$root"
 
-echo "同步 Python 环境…"
-uv sync
+if [ "$has_frontend_source" -eq 0 ]; then
+    if [ ! -f "$root/web/dist/index.html" ]; then
+        echo "缺少预构建前端产物 web/dist/index.html，请重新下载完整发行包" >&2
+        exit 1
+    fi
+    echo "同步 Python 运行环境（预构建发行包模式）…"
+    uv sync --frozen --no-dev
+else
+    echo "同步 Python 环境…"
+    uv sync
 
-if [ ! -f web/node_modules/.package-lock.json ]; then
-    echo "安装前端依赖…"
-    npm ci --prefix web
-fi
-
-needs_build=$rebuild
-if [ "$needs_build" -eq 0 ] && [ ! -f web/dist/index.html ]; then
-    needs_build=1
-fi
-if [ "$needs_build" -eq 0 ]; then
-    newest=$(find web/src web/public web/index.html web/vite.config.ts \
-        web/package.json web/package-lock.json \
-        web/tsconfig.json web/tsconfig.app.json web/tsconfig.node.json \
-        -type f -newer web/dist/index.html -print -quit 2>/dev/null || true)
-    if [ -n "$newest" ]; then
+    needs_build=$rebuild
+    if [ "$needs_build" -eq 0 ] && [ ! -f web/dist/index.html ]; then
         needs_build=1
     fi
-fi
-if [ "$needs_build" -eq 1 ]; then
-    echo "构建前端…"
-    npm run build --prefix web
+    if [ "$needs_build" -eq 0 ]; then
+        newest=$(find web/src web/public web/index.html web/vite.config.ts \
+            web/package.json web/package-lock.json \
+            web/tsconfig.json web/tsconfig.app.json web/tsconfig.node.json \
+            -type f -newer web/dist/index.html -print -quit 2>/dev/null || true)
+        if [ -n "$newest" ]; then
+            needs_build=1
+        fi
+    fi
+    if [ "$needs_build" -eq 1 ]; then
+        if ! command -v npm >/dev/null 2>&1; then
+            echo "需要构建前端但未检测到 npm，请安装 Node.js 20.19+ / 22.12+，或改用 GitHub Releases 预构建发行包" >&2
+            exit 1
+        fi
+        if [ ! -f web/node_modules/.package-lock.json ]; then
+            echo "安装前端依赖…"
+            npm ci --prefix web
+        fi
+        echo "构建前端…"
+        npm run build --prefix web
+    fi
 fi
 
 echo "启动 OriginTheater：$base_url（Ctrl+C 停止）"
-uv run origintheater &
+uv run --no-sync origintheater &
 server_pid=$!
 
 cleanup() {

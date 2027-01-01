@@ -209,9 +209,9 @@ MVP 以 M0–M4 为准。完成时必须能够：
 
 | 模块 | 需要实现 |
 |---|---|
-| infra | uv 驱动 bootstrap；`start.bat`/`start.sh` 与更新脚本；CI 预构建 SPA 随包分发 |
+| infra | uv 驱动 bootstrap（启动脚本缺 `uv` 时交互安装）；`start.bat`/`start.ps1`/`start.sh` 支持预构建包免 Node 与源码双模式；双平台 GitHub Actions CI 与 tag 触发 Draft Release 预构建 SPA 打包（`scripts/package_release.py`）——**已落地** |
 | api | 生产构建的单进程托管收尾；端口与 lockfile 边界处理；日志与错误提示 |
-| world | watchfiles 监听外部编辑并保持一致；备份与迁移验证 |
+| world | watchfiles 监听外部编辑并保持一致（D38 已提供统一 Diff、显式提交/还原与空闲轮询自动刷新）；备份与迁移验证 |
 | frontend | 生产构建优化、错误边界与加载态 |
 | docs | 运行与排障手册（写入 OKF runbook） |
 
