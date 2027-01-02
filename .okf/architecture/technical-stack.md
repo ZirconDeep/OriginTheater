@@ -28,7 +28,7 @@ stale_after: "2027-03-15T00:00:00Z"
 | 模型访问 | httpx 异步直连 OpenAI 兼容 `/chat/completions`，随请求发送 `tools`、以原生 `tool_calls` 驱动生成循环（`server/llm/client.py` 与 `tools.py`）；Ollama 走同一接口 |
 | OKF / YAML | python-frontmatter 读取与校验（只读；不重写 frontmatter，暂不需要 ruamel.yaml） |
 | 目录监听 | 空闲轮询已通过 `manual_changes_sig` 感知外部改动（[D38](/decisions/key-decisions.md)）；`watchfiles` 实时监听留待 M5 |
-| 前端 | React + Vite + TanStack Query；剧情页两栏，导演界面为右栏 |
+| 前端 | React + Vite + TanStack Query；声明式多布局主题壳层（支持左/顶/底导航、双栏/抽屉/上下剧情布局与本地 `data/themes/` 热加载，见 [D39](/decisions/key-decisions.md)） |
 | 类型共享 | FastAPI OpenAPI → openapi-typescript 生成前端类型 |
 | 日志 | Python 标准库 `logging`：控制台 + `data/logs/origintheater.log`（轮转） |
 

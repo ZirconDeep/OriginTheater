@@ -35,7 +35,7 @@ THEME_MANIFEST_SCHEMA_VERSION = 1
 
 DEFAULT_THEME_ID = "atelier"
 DEFAULT_COLOR_MODE: Literal["system", "light", "dark"] = "system"
-BUILTIN_THEME_IDS: frozenset[str] = frozenset({"atelier", "minimal"})
+BUILTIN_THEME_IDS: frozenset[str] = frozenset({"atelier", "chronicle", "minimal"})
 
 # Use \A...\Z so a trailing newline never matches.
 THEME_ID_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")

@@ -188,7 +188,7 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 - **五个工具**：`read` / `list` / `write` / `edit` / `delete`，以 JSON schema 随每次请求声明，由 `plan_from_calls` 映射为类型化操作（`ReadOp` / `ListOp` / `WriteOp` / `EditOp` / `DeleteOp`，各带提供方的调用 id）。变更集折叠、批准、`before_sha256`、取消与节点语义与工具如何表达无关，完全不变。工具语义表、路径归一化与执行顺序见 [生成层重做](/plans/generation-agent-loop.md) 的「工具、限制与安全」。
 - **每个调用恰好一条结果**：不可用的调用（未知工具、参数无法使用、路径带 `..` 或在世界外）回灌 `role:"tool"`、`ok=false` 与原因，循环继续，不让整次回复失败。内置工具的结果逐字节回灌（模型读到什么就能照着改什么），靠角色与引擎消息区分；插件结果的回灌规则见 D35。变更集是否获批是引擎反馈而不是工具结果：以带标签的 user 消息回灌——`<change_set id="change-set-N" status="applied|pending approval">…</change_set>`，其中的路径先做标签中立化，文件名无法闭合或伪造这个框架。
 - **记录与重放**：事件模型保持 v3；`model_reply` 记逐字回复（发起调用时是 assistant 消息〔content + tool_calls〕的规范化 JSON）与解析出的 `calls`（`[{id, name, arguments}]`）。续行从日志重建同一消息序列：`model_reply` 是锚点，活循环与重放共用一个函数把每条 `tool_result` 事件变成它的工具消息，两路不会漂移。
-- **声明而非探测**：端点与模型在模型设置里声明；没有能力探测，也没有协议开关。4xx 的错误体明确把责任归到工具能力时（只匹配能力短语；关于调用形状的错误仍按普通「请求被拒」处理），归类为「模型或服务端不支持原生工具调用」，端点的措辞只做分类、绝不回显。静默忽略 `tools` 的端点让模型只能回复文字：对话以纯回复结束，推进因缺少正文而失败。页面上没有用来切换协议的控件，也不提供工具能力检测按钮（2027-01-02 修订：模型设置页原常态说明段随全站提示清理一并移除）。
+- **声明而非探测**：端点与模型在模型设置里声明；没有能力探测，也没有协议开关。4xx 的错误体明确把责任归到工具能力时（只匹配能力短语；关于调用形状的错误仍按普通「请求被拒」处理），归类为「模型或服务端不支持原生工具调用」，端点的措辞只做分类、绝不回显。静默忽略 `tools` 的端点让模型只能回复文字：对话以纯回复结束，推进因缺少正文而失败。页面上没有用来切换协议的控件，也不提供工具能力检测按钮（2027-01-02 D39 修订：模型设置页原常态说明段随全站提示清理一并移除）。
 
 依据：Claude Code / Codex / Cline 都直接使用原生调用；工具结果作为协议消息回灌，模型读到什么就能照着改什么。
 
@@ -289,3 +289,13 @@ AI 生成产出文件操作（原生 `write`/`edit` 工具调用；流式后置�
 - **只许创作内容，禁止系统文件**：`world.json`、隐藏目录/文件、符号链接/重解析点、`director.jsonl`、删除根目录 `index.md`、新建或删除 `narrative.md`、未完成轮次的 `player-action.md` 以及 `plot/` 下其余任意路径均不可在应用内写入，外部触碰时也禁止提交（但允许单文件或全量还原以恢复，包括外部损坏 `world.json` 时按 HEAD `world.json` 定位并还原）。Git 暂存区（`staged`）非空同样阻断提交与还原。普通设定文件（`.md`/`.yaml`/`.json`/`.txt`）即使草稿尚未满足概念字段或语法校验，也仅提示警告而不阻断提交；`narrative.md` 仍要求非空。
 - **轮内改动不动前缀，以历史方式进上下文**：目标轮尚无 `user` 事件（轮初快照未冻结）时，提交为普通 Git 节点（主题为 `manual: <摘要>`，无 `Interaction-Id` trailer，不写 `director.jsonl`），本轮首次交互（或下一轮）自然生成包含改动的新快照；目标轮已冻结前缀时，追加一条自闭合 v3 事件 `manual_edit`（含每文件 unified diff 与可选备注）并与改动文件同提交（主题为 `round-XX · 手动修改 · <摘要>`，带 `Interaction-Id` trailer）。`manual_edit` 仅作为 `<manual_edit>` user 消息按时间序投影进 `[history]`，不改写 `system_snapshot`/`context_snapshot`，也不算作可编辑用户输入。
 - **应用内编辑与外部刷新**：世界状态页支持在线新建、编辑与删除创作文件，剧情轮支持编辑已有 `narrative.md`（均先写入工作区，需显式提交）；空闲态 `GET …/run` 返回 `manual_changes_count` 与 `manual_changes_sig`，前端轮询检测到变化即整体刷新，并保留手动刷新按钮。在线编辑先读盘并记住内容哈希，保存时以 `before_sha256` 校验，文件已被外部修改则返回 `409 stale` 而不覆盖。
+
+## D39 声明式多布局主题系统与精简界面提示（2027-01-02）
+
+前端视觉重构采用「声明式布局清单 + 语义 CSS 变量与稳定槽位」为主题底座，兼顾布局级高自由度、本体升级兼容性与零编译本地热加载：
+
+- **统一主题包契约（内置与外置同构）**：每个主题由 `theme.json`（`schema_version: 1`，声明 `color_scheme` 与 `layout: {nav, story, world_list, density}`）与 `theme.css`（覆盖 `--ot-*` 语义变量及 `[data-slot]` 样式）及可选静态资源组成。内置主题直接导入各自 `theme.json` 作为唯一事实源；内置样式表按 `@layer tokens, base, builtin-themes` 分层，使未分层的外置 `theme.css` 无论选择器优先级或加载次序如何均能稳定覆盖。壳层直接响应 `nav`（`left`/`top`/`bottom`）、`story`（`split-right`/`split-left`/`drawer-right`/`stacked`）、`world_list`（`list`/`cards`）与 `density`（`compact`/`comfortable`/`spacious`）。
+- **单仓内置 + 本地热加载外置**：官方首批 3 套内置主题（`atelier` 剧场工坊默认、`chronicle` 纸墨书卷顶栏+导演抽屉、`minimal` 极简保留版）随主仓 `web/src/themes/` 与 `web/dist/` 发版，不单独建库；用户外置主题放在受更新保护的 `data/themes/<id>/`，后端在 `/api/appearance/themes` 下只读扫描并经 `/api/appearance/themes/{id}/assets/{path}` 托管，无需重新构建前端。主题作为「外观」页（`/settings/appearance`）下的子选项与「明暗模式」并列展示；损坏的外置主题仅在外观页展示错误，不阻断启动或其他主题。
+- **静态资源安全围栏**：外置主题资源复用世界层 `contained_file` 路径包含检查（拒绝绝对路径、穿越、隐藏段与符号链接/重解析点），并核验顶层目录精确大小写、仅对有效外置主题放行资源、限制扩展名白名单（`.css`、常见位图与字体，显式拒绝 `.html`/`.js`/`.svg`/`.json`），响应带 `X-Content-Type-Options: nosniff` 与 `Cache-Control: private, no-cache`。
+- **全局作用域与防闪烁**：当前主题与明暗偏好（`system`/`light`/`dark`）按全局保存在 `data/state/appearance.json`（不进世界 Git）；浏览器 `localStorage` 保留镜像并由 `web/index.html` 同步内联脚本在首屏挂载前写入 `data-*` 属性与外置样式链接，避免闪烁。
+- **去除常态化文字提示**：直接移除各页面常驻的功能说明/规则解释段落，仅保留动态运行状态、错误提示、阻断警告与空态指示。

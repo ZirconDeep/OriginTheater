@@ -1,5 +1,6 @@
 import type { Appearance, ExternalTheme, ThemeLayout } from '../api/client'
 import atelierManifest from './atelier/theme.json' with { type: 'json' }
+import chronicleManifest from './chronicle/theme.json' with { type: 'json' }
 import minimalManifest from './minimal/theme.json' with { type: 'json' }
 
 export type ColorMode = Appearance['color_mode']
@@ -93,6 +94,10 @@ export const BUILTIN_THEMES: ReadonlyArray<ThemeDefinition> = [
   fromBuiltinManifest(atelierManifest as BuiltinManifestJson, {
     light: ['#f4f3ef', '#ffffff', '#3250c8'],
     dark: ['#0f1117', '#181c27', '#7c9aff'],
+  }),
+  fromBuiltinManifest(chronicleManifest as BuiltinManifestJson, {
+    light: ['#f3ede1', '#fbf8f1', '#9c4a2d'],
+    dark: ['#161310', '#201b17', '#d98a5b'],
   }),
   fromBuiltinManifest(minimalManifest as BuiltinManifestJson, {
     light: ['#ffffff', '#f5f5f5', '#18181b'],

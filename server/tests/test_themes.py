@@ -193,11 +193,11 @@ def test_switch_appearance_persists_builtin_and_external_and_handles_deletion(
 
     res = client.put(
         "/api/appearance",
-        json={"theme_id": "minimal", "color_mode": "dark"},
+        json={"theme_id": "chronicle", "color_mode": "dark"},
         headers=ORIGIN,
     )
     assert res.status_code == 200
-    assert res.json() == {"theme_id": "minimal", "color_mode": "dark"}
+    assert res.json() == {"theme_id": "chronicle", "color_mode": "dark"}
 
     res2 = client.put(
         "/api/appearance",

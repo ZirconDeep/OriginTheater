@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "chronicle",
+  "name": "纸墨书卷",
+  "description": "顶部导航栏与居中书页排版，导演界面收为可展开抽屉",
+  "author": "OriginTheater",
+  "version": "1.0.0",
+  "color_scheme": "auto",
+  "layout": {
+    "nav": "top",
+    "story": "drawer-right",
+    "world_list": "cards",
+    "density": "spacious"
+  },
+  "css": "theme.css"
+}

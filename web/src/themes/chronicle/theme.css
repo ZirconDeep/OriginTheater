@@ -1,0 +1,187 @@
+/* ==========================================================================
+   Theme: Chronicle (纸墨书卷)
+   Literary reading-first experience: top navigation bar, centered serif
+   reading sheet, seamless unboxed narrative chapters, and slide-over
+   director drawer.
+   ========================================================================== */
+
+:root[data-theme='chronicle'] {
+  --ot-font-narrative:
+    'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong',
+    'Palatino Linotype', Georgia, serif;
+  --ot-font-size-narrative: 1.035rem;
+  --ot-line-height-narrative: 1.92;
+
+  --ot-bg: #f3ede1;
+  --ot-bg-nav: #f8f3e9;
+  --ot-bg-surface: #fbf8f1;
+  --ot-bg-surface-alt: #f2eadc;
+  --ot-bg-elevated: #fdfaf4;
+  --ot-bg-input: #fdfbf7;
+  --ot-bg-hover: rgba(68, 49, 31, 0.06);
+  --ot-backdrop: rgba(34, 24, 16, 0.44);
+
+  --ot-text: #2a221b;
+  --ot-text-secondary: #3f342a;
+  --ot-text-muted: #6c5c4c;
+  --ot-text-on-accent: #fdfaf4;
+  --ot-text-on-danger: #fdfaf4;
+
+  --ot-border-subtle: rgba(66, 48, 30, 0.1);
+  --ot-border: rgba(66, 48, 30, 0.17);
+  --ot-border-strong: rgba(66, 48, 30, 0.3);
+
+  --ot-accent: #9c4a2d;
+  --ot-accent-hover: #813a21;
+  --ot-accent-soft: rgba(156, 74, 45, 0.1);
+  --ot-accent-border: rgba(156, 74, 45, 0.32);
+
+  --ot-success: #285e3e;
+  --ot-success-soft: rgba(40, 94, 62, 0.1);
+  --ot-success-border: rgba(40, 94, 62, 0.34);
+
+  --ot-warning: #8f5110;
+  --ot-warning-soft: rgba(143, 81, 16, 0.11);
+  --ot-warning-border: rgba(143, 81, 16, 0.36);
+
+  --ot-danger: #a13026;
+  --ot-danger-soft: rgba(161, 48, 38, 0.1);
+  --ot-danger-border: rgba(161, 48, 38, 0.35);
+
+  --ot-lane-0: #9c4a2d;
+  --ot-lane-1: #3a6b6c;
+  --ot-lane-2: #7c5c2e;
+  --ot-lane-3: #6b4c7a;
+  --ot-lane-4: #3f6a46;
+  --ot-lane-5: #a14b5b;
+  --ot-lane-6: #466185;
+  --ot-lane-7: #8a6d3b;
+
+  --ot-radius-sm: 6px;
+  --ot-radius-md: 10px;
+  --ot-radius-lg: 14px;
+
+  --ot-shadow-sm: 0 1px 3px rgba(58, 42, 24, 0.06);
+  --ot-shadow-md: 0 10px 26px rgba(58, 42, 24, 0.1);
+  --ot-shadow-lg: 0 22px 52px rgba(42, 30, 18, 0.22);
+
+  --ot-reading-max-width: 46rem;
+}
+
+:root[data-theme='chronicle'][data-color-scheme='dark'] {
+  --ot-bg: #161310;
+  --ot-bg-nav: #1d1915;
+  --ot-bg-surface: #201b17;
+  --ot-bg-surface-alt: #28221c;
+  --ot-bg-elevated: #27211c;
+  --ot-bg-input: #1b1713;
+  --ot-bg-hover: rgba(244, 232, 214, 0.065);
+  --ot-backdrop: rgba(8, 6, 4, 0.68);
+
+  --ot-text: #ede4d6;
+  --ot-text-secondary: #d5c8b6;
+  --ot-text-muted: #9a8b78;
+  --ot-text-on-accent: #1a130e;
+  --ot-text-on-danger: #1a130e;
+
+  --ot-border-subtle: rgba(237, 228, 214, 0.085);
+  --ot-border: rgba(237, 228, 214, 0.14);
+  --ot-border-strong: rgba(237, 228, 214, 0.26);
+
+  --ot-accent: #d98a5b;
+  --ot-accent-hover: #e5a176;
+  --ot-accent-soft: rgba(217, 138, 91, 0.16);
+  --ot-accent-border: rgba(217, 138, 91, 0.38);
+
+  --ot-success: #74d99f;
+  --ot-success-soft: rgba(116, 217, 159, 0.14);
+  --ot-success-border: rgba(116, 217, 159, 0.36);
+
+  --ot-warning: #f2b45e;
+  --ot-warning-soft: rgba(242, 180, 94, 0.15);
+  --ot-warning-border: rgba(242, 180, 94, 0.38);
+
+  --ot-danger: #f28477;
+  --ot-danger-soft: rgba(242, 132, 119, 0.15);
+  --ot-danger-border: rgba(242, 132, 119, 0.38);
+
+  --ot-lane-0: #d98a5b;
+  --ot-lane-1: #68b0ab;
+  --ot-lane-2: #d4aa63;
+  --ot-lane-3: #b891cc;
+  --ot-lane-4: #7db884;
+  --ot-lane-5: #dc8695;
+  --ot-lane-6: #7ea3cc;
+  --ot-lane-7: #c9ab70;
+
+  --ot-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.34);
+  --ot-shadow-md: 0 12px 30px rgba(0, 0, 0, 0.45);
+  --ot-shadow-lg: 0 26px 60px rgba(0, 0, 0, 0.62);
+}
+
+:root[data-theme='chronicle'] .app-nav {
+  box-shadow: var(--ot-shadow-sm);
+}
+
+:root[data-theme='chronicle'] .app-nav-brand {
+  font-family: var(--ot-font-narrative);
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+}
+
+/* Book-page narrative stream: remove heavy box borders around every round */
+:root[data-theme='chronicle'] .story-page[data-story-layout='drawer-right'] .story-rounds {
+  padding-left: 0.25rem;
+  padding-right: 0.5rem;
+}
+
+:root[data-theme='chronicle'] .round {
+  background: var(--ot-bg-surface);
+  border: 1px solid var(--ot-border-subtle);
+  border-radius: var(--ot-radius-md);
+  box-shadow: var(--ot-shadow-sm);
+  padding: 1.5rem 1.75rem;
+}
+
+:root[data-theme='chronicle'] .round + .round {
+  margin-top: 1.25rem;
+}
+
+:root[data-theme='chronicle'] .round-header {
+  border-bottom: 1px solid var(--ot-border-subtle);
+  padding-bottom: 0.55rem;
+}
+
+:root[data-theme='chronicle'] .round h2 {
+  font-family: var(--ot-font-narrative);
+  font-size: 0.92rem;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme='chronicle'] .round-narrative {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0.35rem 0;
+}
+
+:root[data-theme='chronicle'] .trigger-note {
+  background: var(--ot-bg-surface-alt);
+  border-color: var(--ot-border-subtle);
+  border-left: 3px solid var(--ot-accent);
+  font-style: italic;
+}
+
+/* Chronicle book-spine touch on World Cards */
+:root[data-theme='chronicle'] .world-list[data-world-list-layout='cards'] .world-item {
+  border-left: 4px solid var(--ot-accent-border);
+}
+
+:root[data-theme='chronicle'] .world-list[data-world-list-layout='cards'] .world-item.is-current {
+  border-left-color: var(--ot-accent);
+}
+
+:root[data-theme='chronicle'] .world-item-title {
+  font-family: var(--ot-font-narrative);
+  font-size: 1.1rem;
+}

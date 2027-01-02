@@ -16,9 +16,11 @@ import {
 test('built-in themes load directly from theme.json manifests', () => {
   assert.deepEqual(
     BUILTIN_THEMES.map((item) => item.id),
-    ['atelier', 'minimal'],
+    ['atelier', 'chronicle', 'minimal'],
   )
-  assert.equal(BUILTIN_THEMES[1].layout.world_list, 'list')
+  assert.equal(BUILTIN_THEMES[1].layout.nav, 'top')
+  assert.equal(BUILTIN_THEMES[1].layout.story, 'drawer-right')
+  assert.equal(BUILTIN_THEMES[2].layout.world_list, 'list')
 })
 
 test('resolves requested valid external theme and falls back to atelier when missing or broken', () => {
@@ -52,7 +54,7 @@ test('resolves requested valid external theme and falls back to atelier when mis
   ]
   const all = mergeThemes(external)
   assert.equal(resolveActiveTheme(all, 'velvet').id, 'velvet')
-  assert.equal(resolveActiveTheme(all, 'minimal').id, 'minimal')
+  assert.equal(resolveActiveTheme(all, 'chronicle').id, 'chronicle')
   assert.equal(resolveActiveTheme(all, 'broken').id, 'atelier')
   assert.equal(resolveActiveTheme(all, 'removed-theme').id, 'atelier')
 })
@@ -83,7 +85,7 @@ test('withReloadNonce appends a cache-busting query param only when nonce > 0', 
 })
 
 test('cached appearance round-trips safely and rejects non-theme stylesheet URLs', () => {
-  const snapshot = toCachedAppearance(BUILTIN_THEMES[0], 'dark')
+  const snapshot = toCachedAppearance(BUILTIN_THEMES[1], 'dark')
   const parsed = parseCachedAppearance(JSON.stringify(snapshot))
   assert.deepEqual(parsed, snapshot)
 

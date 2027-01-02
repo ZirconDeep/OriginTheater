@@ -14,3 +14,4 @@
 @import './styles/appearance.css' layer(base);
 @import './themes/minimal/theme.css' layer(builtin-themes);
 @import './themes/atelier/theme.css' layer(builtin-themes);
+@import './themes/chronicle/theme.css' layer(builtin-themes);
