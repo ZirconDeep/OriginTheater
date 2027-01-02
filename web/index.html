@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="default" data-color-mode="system" data-layout-nav="left" data-density="comfortable">
+<html lang="zh-CN" data-theme="minimal" data-color-mode="system" data-layout-nav="left" data-density="compact">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -10,7 +10,7 @@
         try {
           var d = document.documentElement;
           var p = JSON.parse(localStorage.getItem('origintheater:appearance') || 'null') || {};
-          var themeId = typeof p.themeId === 'string' && p.themeId ? p.themeId : 'default';
+          var themeId = typeof p.themeId === 'string' && p.themeId ? p.themeId : 'minimal';
           var colorMode = p.colorMode || 'system';
           var colorScheme = p.colorScheme || 'auto';
           var layout = p.layout || {};
@@ -27,7 +27,7 @@
           d.dataset.colorMode = colorMode;
           d.dataset.colorScheme = effective;
           d.dataset.layoutNav = layout.nav || 'left';
-          d.dataset.density = layout.density || 'comfortable';
+          d.dataset.density = layout.density || 'compact';
           d.style.colorScheme = effective;
           if (typeof p.cssUrl === 'string' && p.cssUrl.indexOf('/api/appearance/themes/') === 0) {
             var link = document.createElement('link');

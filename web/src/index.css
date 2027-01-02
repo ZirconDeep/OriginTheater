@@ -12,3 +12,4 @@
 @import './styles/settings.css' layer(base);
 @import './styles/prompts.css' layer(base);
 @import './styles/appearance.css' layer(base);
+@import './themes/minimal/theme.css' layer(builtin-themes);

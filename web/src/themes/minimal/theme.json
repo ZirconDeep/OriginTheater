@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "minimal",
+  "name": "极简",
+  "description": "保留原版清爽素净的纯功能界面与紧凑排布",
+  "author": "OriginTheater",
+  "version": "1.0.0",
+  "color_scheme": "auto",
+  "layout": {
+    "nav": "left",
+    "story": "split-right",
+    "world_list": "list",
+    "density": "compact"
+  },
+  "css": "theme.css"
+}

@@ -13,14 +13,15 @@ import {
   withReloadNonce,
 } from './registry.ts'
 
-test('built-in registry exposes the base default theme', () => {
+test('built-in themes load directly from theme.json manifests', () => {
   assert.deepEqual(
     BUILTIN_THEMES.map((item) => item.id),
-    ['default'],
+    ['minimal'],
   )
+  assert.equal(BUILTIN_THEMES[0].layout.world_list, 'list')
 })
 
-test('resolves requested valid external theme and falls back to default when missing or broken', () => {
+test('resolves requested valid external theme and falls back to minimal when missing or broken', () => {
   const external: ExternalTheme[] = [
     {
       id: 'velvet',
@@ -51,8 +52,8 @@ test('resolves requested valid external theme and falls back to default when mis
   ]
   const all = mergeThemes(external)
   assert.equal(resolveActiveTheme(all, 'velvet').id, 'velvet')
-  assert.equal(resolveActiveTheme(all, 'broken').id, 'default')
-  assert.equal(resolveActiveTheme(all, 'removed-theme').id, 'default')
+  assert.equal(resolveActiveTheme(all, 'broken').id, 'minimal')
+  assert.equal(resolveActiveTheme(all, 'removed-theme').id, 'minimal')
 })
 
 test('effective color scheme respects single-scheme themes and system preference', () => {

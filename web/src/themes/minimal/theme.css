@@ -1,0 +1,90 @@
+/* ==========================================================================
+   Theme: Minimal (极简)
+   Preserves the clean, neutral, utilitarian original aesthetic without static
+   explanatory clutter.
+   ========================================================================== */
+
+:root[data-theme='minimal'] {
+  --ot-bg: #ffffff;
+  --ot-bg-nav: #ffffff;
+  --ot-bg-surface: #ffffff;
+  --ot-bg-surface-alt: #f5f5f5;
+  --ot-bg-elevated: #ffffff;
+  --ot-bg-input: #fafafa;
+  --ot-bg-hover: rgba(0, 0, 0, 0.06);
+
+  --ot-text: #111111;
+  --ot-text-secondary: #222222;
+  --ot-text-muted: #595959;
+  --ot-text-on-accent: #ffffff;
+  --ot-text-on-danger: #ffffff;
+
+  --ot-border-subtle: rgba(0, 0, 0, 0.14);
+  --ot-border: rgba(0, 0, 0, 0.24);
+  --ot-border-strong: rgba(0, 0, 0, 0.42);
+
+  --ot-accent: #18181b;
+  --ot-accent-hover: #000000;
+  --ot-accent-soft: rgba(0, 0, 0, 0.08);
+  --ot-accent-border: rgba(0, 0, 0, 0.3);
+
+  --ot-radius-sm: 4px;
+  --ot-radius-md: 6px;
+  --ot-radius-lg: 8px;
+
+  --ot-shadow-sm: none;
+  --ot-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --ot-shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.2);
+
+  --ot-reading-max-width: none;
+}
+
+:root[data-theme='minimal'][data-color-scheme='dark'] {
+  --ot-bg: #121212;
+  --ot-bg-nav: #121212;
+  --ot-bg-surface: #171717;
+  --ot-bg-surface-alt: #1f1f1f;
+  --ot-bg-elevated: #1e1e1e;
+  --ot-bg-input: #1a1a1a;
+  --ot-bg-hover: rgba(255, 255, 255, 0.08);
+
+  --ot-text: #eeeeee;
+  --ot-text-secondary: #d8d8d8;
+  --ot-text-muted: #999999;
+  --ot-text-on-accent: #111111;
+  --ot-text-on-danger: #111111;
+
+  --ot-border-subtle: rgba(255, 255, 255, 0.14);
+  --ot-border: rgba(255, 255, 255, 0.24);
+  --ot-border-strong: rgba(255, 255, 255, 0.42);
+
+  --ot-accent: #e4e4e7;
+  --ot-accent-hover: #ffffff;
+  --ot-accent-soft: rgba(255, 255, 255, 0.11);
+  --ot-accent-border: rgba(255, 255, 255, 0.32);
+
+  --ot-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --ot-shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='minimal'] .app-nav {
+  border-right-width: 2px;
+}
+
+:root[data-theme='minimal'] .settings-sidebar,
+:root[data-theme='minimal'] .settings-form,
+:root[data-theme='minimal'] .create-world-form {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+:root[data-theme='minimal'] .round,
+:root[data-theme='minimal'] .director-round {
+  background: var(--ot-bg-surface-alt);
+}
+
+:root[data-theme='minimal'] .round-narrative {
+  background: var(--ot-bg-surface);
+}

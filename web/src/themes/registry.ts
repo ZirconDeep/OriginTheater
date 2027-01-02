@@ -1,4 +1,5 @@
 import type { Appearance, ExternalTheme, ThemeLayout } from '../api/client'
+import minimalManifest from './minimal/theme.json' with { type: 'json' }
 
 export type ColorMode = Appearance['color_mode']
 export type ThemeColorScheme = ExternalTheme['color_scheme']
@@ -48,7 +49,7 @@ type BuiltinManifestJson = {
 }
 
 export const APPEARANCE_STORAGE_KEY = 'origintheater:appearance'
-export const DEFAULT_THEME_ID = 'default'
+export const DEFAULT_THEME_ID = 'minimal'
 export const DEFAULT_COLOR_MODE: ColorMode = 'system'
 
 export const DEFAULT_LAYOUT: ResolvedThemeLayout = {
@@ -67,7 +68,7 @@ function normalizeLayout(raw?: ThemeLayout): ResolvedThemeLayout {
   }
 }
 
-export function fromBuiltinManifest(
+function fromBuiltinManifest(
   manifest: BuiltinManifestJson,
   swatches: NonNullable<ThemeDefinition['swatches']>,
 ): ThemeDefinition {
@@ -88,23 +89,10 @@ export function fromBuiltinManifest(
 }
 
 export const BUILTIN_THEMES: ReadonlyArray<ThemeDefinition> = [
-  {
-    id: DEFAULT_THEME_ID,
-    name: '默认主题',
-    description: '基于语义化 Token 与默认双栏壳层的基础外观。',
-    author: 'OriginTheater',
-    version: '1.0.0',
-    source: 'builtin',
-    colorScheme: 'auto',
-    layout: DEFAULT_LAYOUT,
-    cssUrl: null,
-    valid: true,
-    error: null,
-    swatches: {
-      light: ['#f6f5f2', '#ffffff', '#3250c8'],
-      dark: ['#101218', '#181c26', '#7c9aff'],
-    },
-  },
+  fromBuiltinManifest(minimalManifest as BuiltinManifestJson, {
+    light: ['#ffffff', '#f5f5f5', '#18181b'],
+    dark: ['#121212', '#171717', '#e4e4e7'],
+  }),
 ]
 
 export function fromExternalTheme(item: ExternalTheme): ThemeDefinition {

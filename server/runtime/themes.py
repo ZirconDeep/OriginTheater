@@ -33,9 +33,9 @@ logger = logging.getLogger(__name__)
 APPEARANCE_SCHEMA_VERSION = 1
 THEME_MANIFEST_SCHEMA_VERSION = 1
 
-DEFAULT_THEME_ID = "default"
+DEFAULT_THEME_ID = "minimal"
 DEFAULT_COLOR_MODE: Literal["system", "light", "dark"] = "system"
-BUILTIN_THEME_IDS: frozenset[str] = frozenset({"default"})
+BUILTIN_THEME_IDS: frozenset[str] = frozenset({"minimal"})
 
 # Use \A...\Z so a trailing newline never matches.
 THEME_ID_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")
