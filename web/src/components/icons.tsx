@@ -27,14 +27,15 @@ function Icon({ children, className }: { children: ReactNode; className?: string
 
 type IconProps = { className?: string }
 
-/** Brand mark: stage curtain / frame. */
+/** Brand mark: symmetrical interlocked O + T monogram. */
 export function BrandIcon({ className }: IconProps = {}) {
   return (
     <Icon className={className}>
-      <rect x="3" y="4" width="18" height="16" rx="3" />
-      <path d="M9 4v16" />
-      <path d="M13 9h4" />
-      <path d="M13 13h3" />
+      <path d="M6.2 6.2a8.2 8.2 0 0 1 11.6 0" />
+      <path d="M3.8 12.2a8.2 8.2 0 0 0 5.2 7.4" />
+      <path d="M20.2 12.2a8.2 8.2 0 0 1-5.2 7.4" />
+      <path d="M4.5 9.2h15" />
+      <path d="M12 9.2v11.2" />
     </Icon>
   )
 }

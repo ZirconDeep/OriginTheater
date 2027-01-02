@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { ApiError, api, queryKeys, type Appearance } from '../api/client'
+import { syncDocumentBranding } from './brand'
 import {
   APPEARANCE_STORAGE_KEY,
   DEFAULT_COLOR_MODE,
@@ -29,23 +30,30 @@ function readCached(): ReturnType<typeof parseCachedAppearance> {
   }
 }
 
-function syncExternalStylesheet(cssUrl: string | null): void {
+function syncExternalStylesheet(
+  cssUrl: string | null,
+  onReady: () => void,
+): (() => void) | undefined {
   const existing = document.getElementById(EXTERNAL_LINK_ID) as HTMLLinkElement | null
   if (!cssUrl) {
     existing?.remove()
-    return
+    return undefined
   }
   if (existing) {
     if (existing.getAttribute('href') !== cssUrl) {
+      existing.addEventListener('load', onReady, { once: true })
       existing.setAttribute('href', cssUrl)
+      return () => existing.removeEventListener('load', onReady)
     }
-    return
+    return undefined
   }
   const link = document.createElement('link')
   link.id = EXTERNAL_LINK_ID
   link.rel = 'stylesheet'
+  link.addEventListener('load', onReady, { once: true })
   link.href = cssUrl
   document.head.appendChild(link)
+  return () => link.removeEventListener('load', onReady)
 }
 
 function applyThemeToDocument(
@@ -53,7 +61,7 @@ function applyThemeToDocument(
   colorMode: ColorMode,
   effectiveColorScheme: ResolvedColorScheme,
   reloadNonce: number,
-): void {
+): (() => void) | undefined {
   const root = document.documentElement
   root.dataset.theme = theme.id
   root.dataset.colorMode = colorMode
@@ -61,9 +69,13 @@ function applyThemeToDocument(
   root.dataset.layoutNav = theme.layout.nav
   root.dataset.density = theme.layout.density
   root.style.colorScheme = effectiveColorScheme
-  syncExternalStylesheet(
+  const syncBrand = () => syncDocumentBranding(document, effectiveColorScheme)
+  const cleanup = syncExternalStylesheet(
     theme.source === 'external' ? withReloadNonce(theme.cssUrl, reloadNonce) : null,
+    syncBrand,
   )
+  syncBrand()
+  return cleanup
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -145,7 +157,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (!hydrated) {
       return
     }
-    applyThemeToDocument(activeTheme, colorMode, effectiveColorScheme, reloadNonce)
+    const cleanup = applyThemeToDocument(
+      activeTheme,
+      colorMode,
+      effectiveColorScheme,
+      reloadNonce,
+    )
     try {
       window.localStorage.setItem(
         APPEARANCE_STORAGE_KEY,
@@ -154,6 +171,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       // Storage can be unavailable; theme still applies in memory.
     }
+    return cleanup
   }, [hydrated, activeTheme, colorMode, effectiveColorScheme, reloadNonce])
 
   const setAppearance = useCallback(

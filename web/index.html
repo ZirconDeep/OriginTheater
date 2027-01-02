@@ -2,8 +2,13 @@
 <html lang="zh-CN" data-theme="atelier" data-color-mode="system" data-layout-nav="left" data-density="comfortable">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="OriginTheater — 本地优先的 AI 叙事导演与多分支世界共创系统" />
+    <meta id="ot-theme-color" name="theme-color" content="#eceae3" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link id="ot-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <title>OriginTheater</title>
     <script>
       (function () {
@@ -29,6 +34,10 @@
           d.dataset.layoutNav = layout.nav || 'left';
           d.dataset.density = layout.density || 'comfortable';
           d.style.colorScheme = effective;
+          var themeColorMeta = document.getElementById('ot-theme-color');
+          if (themeColorMeta) {
+            themeColorMeta.content = effective === 'dark' ? '#141721' : '#eceae3';
+          }
           if (typeof p.cssUrl === 'string' && p.cssUrl.indexOf('/api/appearance/themes/') === 0) {
             var link = document.createElement('link');
             link.id = 'ot-external-theme';

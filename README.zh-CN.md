@@ -1,6 +1,16 @@
-# OriginTheater
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg" />
+    <img src="docs/assets/logo-light.svg" alt="OriginTheater" width="72" height="72" />
+  </picture>
+</p>
 
-[English](README.md) | **简体中文**
+<h1 align="center">OriginTheater</h1>
+
+<p align="center">
+  <a href="README.md">English</a> | <strong>简体中文</strong>
+</p>
 
 **自由的本地 AI 角色扮演与叙事系统。**
 

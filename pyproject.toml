@@ -5,6 +5,14 @@ description = "Local-first AI narrative director system"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
+keywords = [
+    "ai",
+    "roleplay",
+    "interactive-fiction",
+    "narrative",
+    "storytelling",
+    "local-first",
+]
 requires-python = ">=3.11"
 dependencies = [
     "dulwich>=1.2",
@@ -14,6 +22,12 @@ dependencies = [
     "python-frontmatter>=1.3.0",
     "uvicorn[standard]>=0.30",
 ]
+
+[project.urls]
+Homepage = "https://github.com/ZirconDeep/OriginTheater"
+Repository = "https://github.com/ZirconDeep/OriginTheater"
+Issues = "https://github.com/ZirconDeep/OriginTheater/issues"
+Releases = "https://github.com/ZirconDeep/OriginTheater/releases"
 
 [dependency-groups]
 dev = [
