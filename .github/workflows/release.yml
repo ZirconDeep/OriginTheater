@@ -65,6 +65,8 @@ jobs:
           tar -xzf "dist-release/OriginTheater-${RELEASE_TAG}.tar.gz" -C /tmp/smoke-release
           app_dir="/tmp/smoke-release/OriginTheater-${RELEASE_TAG}"
           test -f "$app_dir/web/dist/index.html"
+          test -f "$app_dir/release-manifest.json"
+          test -f "$app_dir/scripts/apply_update.py"
           test ! -d "$app_dir/web/src"
           test ! -d "$app_dir/server/tests"
           test -x "$app_dir/scripts/start.sh"

@@ -6,6 +6,7 @@ import contextlib
 import logging
 import os
 import socket
+from collections.abc import Callable
 
 import uvicorn
 from fastapi import FastAPI
@@ -14,6 +15,7 @@ from server.app import create_app
 from server.logging_setup import configure_logging
 from server.plugins import host as plugin_host
 from server.runtime.dirs import build_layout
+from server.runtime.updater import RESTART_FOR_UPDATE_EXIT_CODE
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,15 @@ class Server(uvicorn.Server):
     grace bounds any remaining in-flight HTTP request.
     """
 
+    def __init__(self, config: uvicorn.Config) -> None:
+        super().__init__(config)
+        self.restart_requested = False
+
+    def request_restart(self) -> None:
+        """Ask uvicorn to exit cleanly with ``RESTART_FOR_UPDATE_EXIT_CODE``."""
+        self.restart_requested = True
+        self.should_exit = True
+
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         asked = plugin_host.cancel_all()
         if asked:
@@ -54,30 +65,40 @@ class Server(uvicorn.Server):
         await super().shutdown(sockets)
 
 
+def create(request_restart: Callable[[], None] | None = None) -> FastAPI:
+    """Uvicorn factory used by the dev server, reload mode and ``build_server``."""
+    layout = build_layout()
+    configure_logging(layout, to_file=True)
+    return create_app(layout=layout, request_restart=request_restart)
+
+
 def build_server() -> Server:
     """The server as the entry point runs it."""
-    return Server(
+    server_ref: list[Server] = []
+
+    def _app_factory() -> FastAPI:
+        return create(request_restart=lambda: server_ref[0].request_restart())
+
+    server = Server(
         uvicorn.Config(
-            "server.main:create",
+            _app_factory,
             factory=True,
             host=HOST,
             port=resolve_port(),
             timeout_graceful_shutdown=SHUTDOWN_GRACE_SECONDS,
         )
     )
-
-
-def create() -> FastAPI:
-    """Uvicorn factory used by the dev server and reload mode."""
-    layout = build_layout()
-    configure_logging(layout, to_file=True)
-    return create_app(layout=layout)
+    server_ref.append(server)
+    return server
 
 
 def main() -> None:
+    server = build_server()
     # uvicorn sends a Ctrl+C once more after the graceful stop it already made.
     with contextlib.suppress(KeyboardInterrupt):
-        build_server().run()
+        server.run()
+    if server.restart_requested:
+        raise SystemExit(RESTART_FOR_UPDATE_EXIT_CODE)
 
 
 if __name__ == "__main__":

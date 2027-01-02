@@ -673,11 +673,77 @@ class PluginCancelResponse(BaseModel):
     requested: bool = True
 
 
+class UpdateReleaseInfo(BaseModel):
+    tag: str
+    version: str
+    name: str
+    notes: str
+    html_url: str
+    published_at: str | None = None
+    asset_name: str | None = None
+    asset_size: int | None = None
+    downloadable: bool
+
+
+class UpdateStagedInfo(BaseModel):
+    tag: str
+    version: str
+    asset_name: str
+    sha256: str
+    staged_at: str
+    apply_requested: bool
+
+
+class UpdateProgress(BaseModel):
+    bytes_downloaded: int
+    total_bytes: int | None = None
+
+
+class UpdateResultInfo(BaseModel):
+    status: Literal["applied", "rolled_back", "failed"]
+    from_version: str
+    to_version: str
+    error: str | None = None
+    at: str
+
+
+class UpdateStatusResponse(BaseModel):
+    current_version: str
+    install_mode: Literal["prebuilt", "source"]
+    supervised: bool
+    phase: Literal[
+        "idle",
+        "checking",
+        "downloading",
+        "verifying",
+        "extracting",
+        "ready",
+        "restarting",
+        "error",
+    ]
+    update_available: bool
+    checked_at: str | None = None
+    check_notice: str | None = None
+    latest: UpdateReleaseInfo | None = None
+    staged: UpdateStagedInfo | None = None
+    progress: UpdateProgress | None = None
+    error: str | None = None
+    last_result: UpdateResultInfo | None = None
+
+
+class UpdateApplyResponse(BaseModel):
+    restarting: bool
+    supervised: bool
+    target_version: str
+    tag: str
+
+
 _ERROR_DESCRIPTIONS = {
     404: "World, change set or history node not found",
     409: "Conflict with the current world state",
     422: "Request validation failed",
     500: "Operation failed",
+    502: "Remote update check failed",
     503: "Model credentials are missing",
 }
 

@@ -65,6 +65,10 @@ class GenerationRunner:
         self.terminal = Terminal(locks)
         self.model = ModelCaller(client_factory or default_client_factory, self.tools.tool_defs)
 
+    def has_active_runs(self) -> bool:
+        """Whether any world currently has an in-flight generation run."""
+        return self.runs.has_active_runs()
+
     # -- entry points -----------------------------------------------------
 
     async def start_story_turn(

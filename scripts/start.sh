@@ -1,10 +1,12 @@
 #!/usr/bin/env sh
 # 一键启动：支持预构建发行包（免 Node.js）与源码模式；缺少 uv 时可交互式安装。
+# 预构建发行包模式下自动处理应用内暂存更新的替换、健康检查提交与失败回滚。
 # 选项：--no-browser 不打开浏览器；--rebuild 仅源码模式可用，强制重建前端。
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 port=${ORIGINTHEATER_PORT:-8765}
+update_exit_code=75
 
 case $port in
     '' | *[!0-9]*)
@@ -95,6 +97,26 @@ ensure_uv() {
     exit 1
 }
 
+run_updater() {
+    applier="$root/.update/apply.py"
+    if [ ! -f "$applier" ]; then
+        applier="$root/scripts/apply_update.py"
+    fi
+    if [ ! -f "$applier" ]; then
+        return 1
+    fi
+    py_bin=$(uv python find --no-project --system --no-python-downloads '>=3.11' 2>/dev/null || true)
+    if [ -n "$py_bin" ] && [ -x "$py_bin" ]; then
+        "$py_bin" "$applier" "$@"
+    elif [ -x "$root/.venv/bin/python" ]; then
+        "$root/.venv/bin/python" "$applier" "$@"
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 "$applier" "$@"
+    else
+        uv run --no-project --python '>=3.11' python "$applier" "$@"
+    fi
+}
+
 if ! command -v curl >/dev/null 2>&1; then
     echo "curl 不在 PATH 中" >&2
     exit 1
@@ -124,13 +146,47 @@ ensure_uv
 
 cd "$root"
 
+can_self_update=0
+if [ "$has_frontend_source" -eq 0 ] && [ ! -e "$root/.git" ]; then
+    can_self_update=1
+fi
+
+applying_update=0
+if [ "$can_self_update" -eq 1 ] && [ -f "$root/.update/pending.json" ]; then
+    if run_updater --has-pending --root "$root"; then
+        echo "检测到已就绪的更新，正在应用…"
+        if run_updater --apply --root "$root"; then
+            applying_update=1
+        else
+            echo "应用更新失败，将继续启动当前版本。" >&2
+        fi
+    fi
+fi
+
 if [ "$has_frontend_source" -eq 0 ]; then
     if [ ! -f "$root/web/dist/index.html" ]; then
         echo "缺少预构建前端产物 web/dist/index.html，请重新下载完整发行包" >&2
         exit 1
     fi
     echo "同步 Python 运行环境（预构建发行包模式）…"
-    uv sync --frozen --no-dev
+    sync_rc=0
+    uv sync --frozen --no-dev || sync_rc=$?
+    if [ "$sync_rc" -eq 130 ] || [ "$sync_rc" -eq 143 ]; then
+        exit "$sync_rc"
+    fi
+    if [ "$sync_rc" -ne 0 ]; then
+        if [ "$applying_update" -eq 1 ]; then
+            echo "新版本依赖同步失败，正在自动回滚到上一版本…" >&2
+            if ! run_updater --rollback --root "$root" --reason "依赖同步（uv sync）失败"; then
+                echo "自动回滚失败，请检查安装目录并重新解压发行包（data/ 不受影响）。" >&2
+                exit 1
+            fi
+            applying_update=0
+            uv sync --frozen --no-dev
+        else
+            exit "$sync_rc"
+        fi
+    fi
 else
     echo "同步 Python 环境…"
     uv sync
@@ -162,40 +218,117 @@ else
     fi
 fi
 
-echo "启动 OriginTheater：$base_url（Ctrl+C 停止）"
-uv run --no-sync origintheater &
-server_pid=$!
+server_pid=""
+
+stop_server() {
+    if [ -n "$server_pid" ]; then
+        if command -v pkill >/dev/null 2>&1; then
+            pkill -TERM -P "$server_pid" 2>/dev/null || true
+        fi
+        kill -TERM "$server_pid" 2>/dev/null || true
+        grace=0
+        while kill -0 "$server_pid" 2>/dev/null && [ "$grace" -lt 5 ]; do
+            sleep 1
+            grace=$((grace + 1))
+        done
+        if kill -0 "$server_pid" 2>/dev/null; then
+            if command -v pkill >/dev/null 2>&1; then
+                pkill -KILL -P "$server_pid" 2>/dev/null || true
+            fi
+            kill -KILL "$server_pid" 2>/dev/null || true
+        fi
+        wait "$server_pid" 2>/dev/null || true
+        server_pid=""
+    fi
+}
 
 cleanup() {
     trap - INT TERM EXIT
-    if command -v pkill >/dev/null 2>&1; then
-        pkill -TERM -P "$server_pid" 2>/dev/null || true
-    fi
-    kill -TERM "$server_pid" 2>/dev/null || true
+    stop_server
 }
-trap cleanup INT TERM EXIT
 
-waited=0
-while ! server_ready; do
-    if ! kill -0 "$server_pid" 2>/dev/null; then
-        echo "服务在就绪前退出" >&2
-        status=0
-        wait "$server_pid" || status=$?
+on_int() {
+    trap - INT TERM EXIT
+    stop_server
+    exit 130
+}
+
+on_term() {
+    trap - INT TERM EXIT
+    stop_server
+    exit 143
+}
+
+trap cleanup EXIT
+trap on_int INT
+trap on_term TERM
+
+start_and_wait_server() {
+    echo "启动 OriginTheater：$base_url（Ctrl+C 停止）"
+    ORIGINTHEATER_SUPERVISED=1 uv run --no-sync origintheater &
+    server_pid=$!
+
+    waited=0
+    while ! server_ready; do
+        if ! kill -0 "$server_pid" 2>/dev/null; then
+            echo "服务在就绪前退出" >&2
+            return 1
+        fi
+        if [ "$waited" -ge 30 ]; then
+            echo "服务在 30 秒内未就绪" >&2
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 0
+}
+
+if ! start_and_wait_server; then
+    if [ "$applying_update" -eq 1 ]; then
+        stop_server
+        echo "新版本启动或健康检查失败，正在自动回滚到上一版本…" >&2
+        if ! run_updater --rollback --root "$root" --reason "新版本启动或健康检查失败"; then
+            echo "自动回滚失败，请检查安装目录并重新解压发行包（data/ 不受影响）。" >&2
+            exit 1
+        fi
+        applying_update=0
+        uv sync --frozen --no-dev
+        if ! start_and_wait_server; then
+            cleanup
+            exit 1
+        fi
+    else
+        status=1
+        if [ -n "$server_pid" ] && ! kill -0 "$server_pid" 2>/dev/null; then
+            wait "$server_pid" || status=$?
+            server_pid=""
+        fi
         cleanup
         exit "$status"
     fi
-    if [ "$waited" -ge 30 ]; then
-        echo "服务在 30 秒内未就绪" >&2
-        cleanup
-        exit 1
+fi
+
+if [ "$applying_update" -eq 1 ]; then
+    if run_updater --commit --root "$root"; then
+        echo "更新已成功应用。"
+    else
+        echo "警告：更新提交清理失败，服务将继续以新版本运行。" >&2
     fi
-    sleep 1
-    waited=$((waited + 1))
-done
+    applying_update=0
+fi
 
 [ "$no_browser" -eq 1 ] || open_browser
 
 status=0
 wait "$server_pid" || status=$?
+server_pid=""
+
+if [ "$status" -eq "$update_exit_code" ] && [ "$can_self_update" -eq 1 ]; then
+    trap - INT TERM EXIT
+    echo "服务已退出，正在应用待安装更新并重启…"
+    exec sh "$root/scripts/start.sh" --no-browser
+fi
+
 cleanup
 exit "$status"

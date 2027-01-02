@@ -563,6 +563,10 @@ class PluginHost:
         cancel_event.set()
         return True
 
+    def has_active_actions(self) -> bool:
+        """Whether any plugin button or tool action is currently running."""
+        return bool(self._button_cancels or self._tool_cancels)
+
     def cancel_all(self) -> int:
         """Ask every active button or tool action on this host to stop."""
         events = list(

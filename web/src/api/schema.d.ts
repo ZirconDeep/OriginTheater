@@ -542,6 +542,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Update Status */
+        get: operations["get_update_status_api_updates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Updates */
+        post: operations["check_updates_api_updates_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage Update */
+        post: operations["stage_update_api_updates_stage_post"];
+        /** Cancel Or Discard Stage */
+        delete: operations["cancel_or_discard_stage_api_updates_stage_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Update */
+        post: operations["apply_update_api_updates_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Dismiss Update Result */
+        delete: operations["dismiss_update_result_api_updates_result_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prompts": {
         parameters: {
             query?: never;
@@ -1899,6 +1985,105 @@ export interface components {
             type: "player_action" | "continue";
             /** Text */
             text?: string | null;
+        };
+        /** UpdateApplyResponse */
+        UpdateApplyResponse: {
+            /** Restarting */
+            restarting: boolean;
+            /** Supervised */
+            supervised: boolean;
+            /** Target Version */
+            target_version: string;
+            /** Tag */
+            tag: string;
+        };
+        /** UpdateProgress */
+        UpdateProgress: {
+            /** Bytes Downloaded */
+            bytes_downloaded: number;
+            /** Total Bytes */
+            total_bytes?: number | null;
+        };
+        /** UpdateReleaseInfo */
+        UpdateReleaseInfo: {
+            /** Tag */
+            tag: string;
+            /** Version */
+            version: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string;
+            /** Html Url */
+            html_url: string;
+            /** Published At */
+            published_at?: string | null;
+            /** Asset Name */
+            asset_name?: string | null;
+            /** Asset Size */
+            asset_size?: number | null;
+            /** Downloadable */
+            downloadable: boolean;
+        };
+        /** UpdateResultInfo */
+        UpdateResultInfo: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "rolled_back" | "failed";
+            /** From Version */
+            from_version: string;
+            /** To Version */
+            to_version: string;
+            /** Error */
+            error?: string | null;
+            /** At */
+            at: string;
+        };
+        /** UpdateStagedInfo */
+        UpdateStagedInfo: {
+            /** Tag */
+            tag: string;
+            /** Version */
+            version: string;
+            /** Asset Name */
+            asset_name: string;
+            /** Sha256 */
+            sha256: string;
+            /** Staged At */
+            staged_at: string;
+            /** Apply Requested */
+            apply_requested: boolean;
+        };
+        /** UpdateStatusResponse */
+        UpdateStatusResponse: {
+            /** Current Version */
+            current_version: string;
+            /**
+             * Install Mode
+             * @enum {string}
+             */
+            install_mode: "prebuilt" | "source";
+            /** Supervised */
+            supervised: boolean;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "idle" | "checking" | "downloading" | "verifying" | "extracting" | "ready" | "restarting" | "error";
+            /** Update Available */
+            update_available: boolean;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Check Notice */
+            check_notice?: string | null;
+            latest?: components["schemas"]["UpdateReleaseInfo"] | null;
+            staged?: components["schemas"]["UpdateStagedInfo"] | null;
+            progress?: components["schemas"]["UpdateProgress"] | null;
+            /** Error */
+            error?: string | null;
+            last_result?: components["schemas"]["UpdateResultInfo"] | null;
         };
         /** WorkspaceResponse */
         WorkspaceResponse: {
@@ -3819,6 +4004,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_update_status_api_updates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+        };
+    };
+    check_updates_api_updates_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Remote update check failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stage_update_api_updates_stage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_or_discard_stage_api_updates_stage_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    apply_update_api_updates_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateApplyResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    dismiss_update_result_api_updates_result_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
                 };
             };
         };

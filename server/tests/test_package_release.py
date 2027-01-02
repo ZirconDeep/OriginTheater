@@ -24,6 +24,7 @@ REPO_FILES = {
     "server/__pycache__/x.pyc": "cached bytecode\n",
     "web/dist/index.html": "<!doctype html>\n",
     "web/src/main.tsx": "export default 0;\n",
+    "scripts/apply_update.py": "#!/usr/bin/env python3\n",
     "scripts/start.sh": "#!/usr/bin/env sh\n",
     "scripts/start.ps1": "exit 0\n",
     "start.bat": "@echo off\n",

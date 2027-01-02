@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import json
 import re
 import tarfile
 import tomllib
@@ -25,9 +26,13 @@ ROOT_FILES = (
 )
 
 SCRIPT_FILES = (
+    "scripts/apply_update.py",
     "scripts/start.ps1",
     "scripts/start.sh",
 )
+
+RELEASE_MANIFEST_NAME = "release-manifest.json"
+MANAGED_DIRS = ("scripts", "server", "web/dist")
 
 EXECUTABLE_PATHS = frozenset({"scripts/start.sh"})
 EXCLUDED_NAMES = frozenset({"__pycache__"})
@@ -95,23 +100,46 @@ def _collect_entries(root: Path) -> list[tuple[Path, str]]:
     return entries
 
 
-def _write_zip(archive_path: Path, top_dir: str, entries: list[tuple[Path, str]]) -> None:
+def _build_release_manifest(tag: str, version: str) -> bytes:
+    payload = {
+        "schema_version": 1,
+        "tag": tag,
+        "version": version,
+        "managed_dirs": list(MANAGED_DIRS),
+        "managed_files": sorted((*ROOT_FILES, RELEASE_MANIFEST_NAME)),
+    }
+    return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def _iter_archive_items(
+    entries: list[tuple[Path, str]], extra_entries: dict[str, bytes]
+) -> list[tuple[str, bytes]]:
+    items: list[tuple[str, bytes]] = [(rel, src.read_bytes()) for src, rel in entries]
+    items.extend(extra_entries.items())
+    items.sort(key=lambda item: item[0])
+    return items
+
+
+def _write_zip(
+    archive_path: Path, top_dir: str, items: list[tuple[str, bytes]]
+) -> None:
     with zipfile.ZipFile(archive_path, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for src, rel in entries:
+        for rel, data in items:
             arcname = f"{top_dir}/{rel}"
             mode = 0o755 if rel in EXECUTABLE_PATHS else 0o644
             info = zipfile.ZipInfo(arcname)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3  # Unix mode bits
             info.external_attr = (0o100000 | mode) << 16
-            zf.writestr(info, src.read_bytes())
+            zf.writestr(info, data)
 
 
-def _write_tar_gz(archive_path: Path, top_dir: str, entries: list[tuple[Path, str]]) -> None:
+def _write_tar_gz(
+    archive_path: Path, top_dir: str, items: list[tuple[str, bytes]]
+) -> None:
     with tarfile.open(archive_path, mode="w:gz") as tf:
-        for src, rel in entries:
+        for rel, data in items:
             arcname = f"{top_dir}/{rel}"
-            data = src.read_bytes()
             info = tarfile.TarInfo(name=arcname)
             info.size = len(data)
             info.mode = 0o755 if rel in EXECUTABLE_PATHS else 0o644
@@ -153,6 +181,9 @@ def main() -> None:
         )
 
     entries = _collect_entries(REPO_ROOT)
+    items = _iter_archive_items(
+        entries, {RELEASE_MANIFEST_NAME: _build_release_manifest(tag, version)}
+    )
     top_dir = f"OriginTheater-{tag}"
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -160,8 +191,8 @@ def main() -> None:
     zip_path = out_dir / f"{top_dir}.zip"
     tar_path = out_dir / f"{top_dir}.tar.gz"
 
-    _write_zip(zip_path, top_dir, entries)
-    _write_tar_gz(tar_path, top_dir, entries)
+    _write_zip(zip_path, top_dir, items)
+    _write_tar_gz(tar_path, top_dir, items)
 
     checksum_lines = [
         f"{_sha256_file(path)}  {path.name}\n"
@@ -170,7 +201,7 @@ def main() -> None:
     sums_path = out_dir / "SHA256SUMS.txt"
     sums_path.write_text("".join(checksum_lines), encoding="utf-8", newline="\n")
 
-    print(f"Packaged {len(entries)} files into:")
+    print(f"Packaged {len(items)} files into:")
     print(f"  {zip_path}")
     print(f"  {tar_path}")
     print(f"  {sums_path}")

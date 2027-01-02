@@ -186,6 +186,12 @@ export function AppNav({ worldId, opened }: Props) {
           </span>
           <span className="app-nav-label">插件</span>
         </NavLink>
+        <NavLink to="/settings/updates" title="版本更新" className={navItemClassName}>
+          <span className="app-nav-icon" aria-hidden="true">
+            ↻
+          </span>
+          <span className="app-nav-label">版本更新</span>
+        </NavLink>
         {worldId !== null && (
           <NavLink
             to={`/worlds/${worldId}/state`}

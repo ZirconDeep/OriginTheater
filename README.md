@@ -53,7 +53,7 @@ OriginTheater includes a visual tree-based prompt workbench with grouping, nesti
    **Linux / macOS** (requires `curl`): run `sh scripts/start.sh`.
 3. If `uv` is not installed yet, the launcher prompts to install it automatically, then syncs the runtime environment and opens your browser.
 
-To upgrade later: stop the running server, extract the new release into a fresh folder, move your existing `data/` folder over, and launch again.
+To upgrade later: open **Updates (`版本更新`)** in the sidebar, click **Check for Updates**, download and verify the SHA-256 archive, then click **Restart & Apply**—the launcher swaps app files cleanly, syncs dependencies, and rolls back automatically on failure while leaving `data/` untouched. You can also upgrade manually by stopping the server, extracting the new release into a fresh folder, moving your existing `data/` folder over, and launching again.
 
 ### Option 2: Run from Source
 

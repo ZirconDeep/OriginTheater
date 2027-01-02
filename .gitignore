@@ -11,6 +11,7 @@ dist/
 
 # 运行数据，不入版本控制
 /data/
+/.update/
 
 # 生成的 OpenAPI 中间产物
 /web/openapi.json

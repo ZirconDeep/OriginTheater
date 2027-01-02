@@ -116,6 +116,9 @@ class RunRegistry:
     def is_generating(self, world_id: str) -> bool:
         return world_id in self._active_worlds
 
+    def has_active_runs(self) -> bool:
+        return bool(self._active_worlds)
+
     def begin(self, world_id: str) -> None:
         """Claim the world; the API layer calls this under the world lock."""
         self._active_worlds.add(world_id)

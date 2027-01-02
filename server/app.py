@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from server.api.director import router as director_router
 from server.api.grants import router as grants_router
-from server.api.guard import LocalGuardMiddleware
+from server.api.guard import SAFE_METHODS, LocalGuardMiddleware
 from server.api.health import router as health_router
 from server.api.history import router as history_router
 from server.api.manual import router as manual_router
@@ -30,6 +30,7 @@ from server.api.plugins import router as plugins_router
 from server.api.prompts import router as prompts_router
 from server.api.runs import router as runs_router
 from server.api.settings import router as settings_router
+from server.api.updates import router as updates_router
 from server.api.world_state import router as world_state_router
 from server.api.worlds import router as worlds_router
 from server.engine import session
@@ -47,6 +48,7 @@ from server.plugins.host import PluginHost
 from server.runtime.credentials import ensure_default_credentials
 from server.runtime.dirs import DataLayout, build_layout
 from server.runtime.presets import load_preset
+from server.runtime.updater import UpdateManager
 from server.world import loader
 from server.world.errors import WorkspaceInconsistent, WorldCorrupt
 
@@ -74,6 +76,9 @@ def resolve_web_dist() -> Path:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     yield
+    updater: UpdateManager | None = getattr(app.state, "updater", None)
+    if updater is not None:
+        await updater.shutdown()
     client = app.state.http_client
     if client is not None:
         await client.aclose()
@@ -97,7 +102,7 @@ def _shared_client_factory(app: FastAPI):
     return factory
 
 
-_QUIET_ACCESS_PATHS = ("/run", "/director/messages")
+_QUIET_ACCESS_PATHS = ("/run", "/director/messages", "/api/updates")
 _QUIET_ACCESS_PREFIXES = ("/api/media/",)
 
 
@@ -145,6 +150,11 @@ def create_app(
     mount_web: bool = True,
     client_factory=None,
     plugins: Sequence[Any] | None = None,
+    app_root: Path | None = None,
+    request_restart: Callable[[], None] | None = None,
+    update_http_client: Callable[[], httpx.AsyncClient] | None = None,
+    supervised: bool | None = None,
+    update_platform: str | None = None,
 ) -> FastAPI:
     resolved_layout = layout or build_layout()
     resolved_layout.ensure()
@@ -176,6 +186,17 @@ def create_app(
         preset_loader=lambda: load_preset(resolved_layout),
         plugin_tools=app.state.plugin_host.tool_registry(),
     )
+    app.state.updater = UpdateManager(
+        app_root=app_root or REPO_ROOT,
+        current_version=app.version,
+        http_client=update_http_client or (lambda: _ensure_http_client(app)),
+        is_busy=lambda: (
+            app.state.generation.has_active_runs() or app.state.plugin_host.has_active_actions()
+        ),
+        request_restart=request_restart,
+        supervised=supervised,
+        platform=update_platform,
+    )
 
     current = session.current_world(resolved_layout)
     if current is not None:
@@ -188,6 +209,27 @@ def create_app(
     app.add_exception_handler(AppError, app_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, internal_error_handler)
+
+    # Registered before LocalGuardMiddleware because Starlette wraps middleware
+    # LIFO: incoming requests run access_log -> LocalGuardMiddleware ->
+    # reject_writes_while_restarting -> route, so cross-site/foreign-host writes
+    # still get 403 without leaking restart state.
+    @app.middleware("http")
+    async def reject_writes_while_restarting(request: Request, call_next):
+        if (
+            request.app.state.updater.is_restarting
+            and request.url.path.startswith(API_PREFIX + "/")
+            and request.method not in SAFE_METHODS
+        ):
+            return JSONResponse(
+                status_code=409,
+                content=error_payload(
+                    "conflict",
+                    "服务正在重启应用更新，请稍候",
+                    {"reason": "update_restarting"},
+                ),
+            )
+        return await call_next(request)
 
     # Cross-site writes to localhost and DNS-rebinding hosts never reach a
     # route: the guard rejects them before routing (see server/api/guard.py).
@@ -230,6 +272,7 @@ def create_app(
     api.include_router(grants_router)
     api.include_router(history_router)
     api.include_router(settings_router)
+    api.include_router(updates_router)
     api.include_router(prompts_router)
     api.include_router(plugins_router)
     api.include_router(media_router)

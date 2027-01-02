@@ -76,6 +76,13 @@ export type PluginMedia = components['schemas']['PluginMedia']
 export type PluginUpdate = components['schemas']['PluginUpdateRequest']
 export type PluginActionResponse = components['schemas']['PluginActionResponse']
 
+export type UpdateStatus = components['schemas']['UpdateStatusResponse']
+export type UpdateRelease = components['schemas']['UpdateReleaseInfo']
+export type UpdateStaged = components['schemas']['UpdateStagedInfo']
+export type UpdateProgress = components['schemas']['UpdateProgress']
+export type UpdateResult = components['schemas']['UpdateResultInfo']
+export type UpdateApplyResult = components['schemas']['UpdateApplyResponse']
+
 export type ValidationField = { field: string; message: string }
 
 const FALLBACK_MESSAGES: Record<number, string> = {
@@ -230,6 +237,7 @@ export const queryKeys = {
   credentials: ['credentials'] as const,
   plugins: ['plugins'] as const,
   prompts: ['prompts'] as const,
+  updates: ['updates'] as const,
   promptPreview: (worldId: string | null, focus: string) =>
     ['prompt-preview', worldId ?? 'none', focus] as const,
   world: (worldId: string) => ['world', worldId] as const,
@@ -461,6 +469,17 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
+  updates: (signal?: AbortSignal) => request<UpdateStatus>('/api/updates', { signal }),
+  checkUpdates: (signal?: AbortSignal) =>
+    request<UpdateStatus>('/api/updates/check', { method: 'POST', signal }),
+  stageUpdate: (signal?: AbortSignal) =>
+    request<UpdateStatus>('/api/updates/stage', { method: 'POST', signal }),
+  cancelStageUpdate: (signal?: AbortSignal) =>
+    request<UpdateStatus>('/api/updates/stage', { method: 'DELETE', signal }),
+  applyUpdate: (signal?: AbortSignal) =>
+    request<UpdateApplyResult>('/api/updates/apply', { method: 'POST', signal }),
+  dismissUpdateResult: (signal?: AbortSignal) =>
+    request<UpdateStatus>('/api/updates/result', { method: 'DELETE', signal }),
 }
 
 export function errorMessage(error: unknown): string {

@@ -43,8 +43,9 @@ Git 选 dulwich 是为了不依赖系统 git、可直接打包；只需 ref 移�
 
 仓库仅保留源码，`web/dist/` 不入库。采用双模式启动与 Release 预构建分发：
 
-- **预构建发行包（GitHub Releases）**：推送 `v*` tag 后，GitHub Actions 先以双平台 CI（Linux + Windows）作为门禁，通过后再构建前端，经 `scripts/package_release.py` 打成不含测试与开发工具的干净归档（`.zip` / `.tar.gz` 及校验和清单），以 Draft Release 发布。发行包不含前端源码，启动只需要 `uv`（未检测到时启动脚本交互式询问并自动安装），不需要 Node.js、Python 或 Git。
-- **源码模式**：启动脚本自行同步 Python 环境，只有在前端产物缺失、过期或显式要求重建时才需要 Node 来构建前端。升级发行包建议解压至新目录并迁入 `data/`。
+- **预构建发行包（GitHub Releases）**：推送 `v*` tag 后，GitHub Actions 先跑双平台 CI（Linux + Windows），再构建 `web/dist/`，经 `scripts/package_release.py` 打包为不含源码测试与开发工具的 `.zip` / `.tar.gz`（内含 `release-manifest.json` 与纯标准库的 `scripts/apply_update.py`）及 `SHA256SUMS.txt`，并以 Draft Release 上传。用户在无 `web/src` 的发行包中启动时，脚本跳过 `npm` 并执行 `uv sync --frozen --no-dev` 与 `uv run --no-sync origintheater`（注入 `ORIGINTHEATER_SUPERVISED=1`），无需预装 Python、Node.js 或 Git；若未检测到 `uv`，启动脚本交互式询问并自动安装。
+- **应用内更新与重启应用**：仅在用户在「版本更新」页手动点击「检查更新」时联网查询 GitHub Releases（不自动后台联网）。在预构建发行包模式下，后端（`server/runtime/updater.py`）负责流式下载发行包与 `SHA256SUMS.txt`、校验 SHA-256、安全解压并验证版本与受保护目录（禁止触碰 `data/`、`.venv/`、`.git/`、`.update/`），两步确认后写入 `<app_root>/.update/pending.json` 并以退出码 `75` 优雅退出；启动脚本（`scripts/start.sh` / `scripts/start.ps1`）接管后调用暂存副本 `.update/apply.py` 完成托管目录/文件的备份与整目录替换（消除残留旧文件）、重新 `uv sync --frozen --no-dev` 并校验 `/api/health`，任一步失败自动从备份回滚并记录结果。生成中或有插件动作运行时拒绝重启（`409 conflict(busy)`）。
+- **源码模式**：`start.bat` / `scripts/start.ps1` / `scripts/start.sh` 执行 `uv sync`，仅在 `web/dist/index.html` 缺失、过期或传入 `--rebuild` / `-Rebuild` 时检查并调用 `npm` 构建前端。源码模式下仅允许检查新版本与查看发布说明，拒绝应用内覆盖替换（提示使用 `git pull`）。
 
 PyInstaller/Nuitka 单文件夹包和 Docker 作为后续可选通道。
 
