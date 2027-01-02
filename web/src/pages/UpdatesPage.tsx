@@ -265,7 +265,7 @@ export function UpdatesPage() {
           .join(' · ')
 
   return (
-    <section className="settings-page updates-page">
+    <section className="settings-page updates-page" data-slot="updates-page">
       <div className="page-header">
         <h1>版本更新</h1>
       </div>

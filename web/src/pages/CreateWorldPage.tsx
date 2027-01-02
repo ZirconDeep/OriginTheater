@@ -22,13 +22,14 @@ export function CreateWorldPage() {
   const trimmed = name.trim()
 
   return (
-    <section>
+    <section className="create-world-page" data-slot="create-world-page">
       <div className="page-header">
         <h1>创建世界</h1>
-        <Link to="/">返回</Link>
+        <Link className="button" to="/">返回</Link>
       </div>
 
       <form
+        className="create-world-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (trimmed) {
@@ -45,7 +46,7 @@ export function CreateWorldPage() {
           placeholder="例如：雾港"
           aria-describedby={create.error ? 'create-error' : undefined}
         />
-        <button type="submit" disabled={create.isPending || !trimmed}>
+        <button type="submit" className="btn-primary" disabled={create.isPending || !trimmed}>
           {create.isPending ? '创建中…' : '创建'}
         </button>
       </form>

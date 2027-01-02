@@ -1,10 +1,44 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="default" data-color-mode="system" data-layout-nav="left" data-density="comfortable">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OriginTheater</title>
+    <script>
+      (function () {
+        try {
+          var d = document.documentElement;
+          var p = JSON.parse(localStorage.getItem('origintheater:appearance') || 'null') || {};
+          var themeId = typeof p.themeId === 'string' && p.themeId ? p.themeId : 'default';
+          var colorMode = p.colorMode || 'system';
+          var colorScheme = p.colorScheme || 'auto';
+          var layout = p.layout || {};
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var effective =
+            colorScheme === 'light' || colorScheme === 'dark'
+              ? colorScheme
+              : colorMode === 'light' || colorMode === 'dark'
+                ? colorMode
+                : prefersDark
+                  ? 'dark'
+                  : 'light';
+          d.dataset.theme = themeId;
+          d.dataset.colorMode = colorMode;
+          d.dataset.colorScheme = effective;
+          d.dataset.layoutNav = layout.nav || 'left';
+          d.dataset.density = layout.density || 'comfortable';
+          d.style.colorScheme = effective;
+          if (typeof p.cssUrl === 'string' && p.cssUrl.indexOf('/api/appearance/themes/') === 0) {
+            var link = document.createElement('link');
+            link.id = 'ot-external-theme';
+            link.rel = 'stylesheet';
+            link.href = p.cssUrl;
+            document.head.appendChild(link);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

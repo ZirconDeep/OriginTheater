@@ -89,7 +89,7 @@ export function StoryRound({
   const narrative = (round.flow ?? []).find((item) => item.part === 'narrative')
 
   return (
-    <article className="round" data-round={round.number}>
+    <article className="round" data-slot="story-round" data-round={round.number}>
       <div className="round-header">
         <h2>第{round.number}轮</h2>
         <div className="round-header-actions">

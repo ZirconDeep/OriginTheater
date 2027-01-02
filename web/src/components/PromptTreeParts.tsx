@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { api, errorMessage, queryKeys, type PromptPreviewResult } from '../api/client'
+import { CloseIcon } from './icons'
 import {
   containsToolRules,
   isGroup,
@@ -295,8 +296,8 @@ export function NodeEditDialog({
               已保存展开：{savedChars} 字符{stat?.truncated ? ' · 已截断' : ''}
             </span>
           ) : null}
-          <button type="button" onClick={onClose} aria-label="关闭编辑" title="关闭编辑（Esc）">
-            ✕
+          <button type="button" className="icon-button" onClick={onClose} aria-label="关闭编辑" title="关闭编辑（Esc）">
+            <CloseIcon />
           </button>
         </div>
 
@@ -534,8 +535,8 @@ export function HistoryEditDialog({
           {historyChars !== undefined ? (
             <span className="prompt-dialog-stat">已保存：{historyChars} JSON 字符</span>
           ) : null}
-          <button type="button" onClick={onClose} aria-label="关闭编辑" title="关闭编辑（Esc）">
-            ✕
+          <button type="button" className="icon-button" onClick={onClose} aria-label="关闭编辑" title="关闭编辑（Esc）">
+            <CloseIcon />
           </button>
         </div>
 

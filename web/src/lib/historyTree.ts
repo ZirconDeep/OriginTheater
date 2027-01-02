@@ -149,11 +149,12 @@ export function columnX(col: number, columnWidth: number): number {
   return col * columnWidth
 }
 
-/** Line color hue per line index, cycling; deterministic across renders. */
+/** Line color per line index, cycling through themeable CSS custom properties. */
 const LINE_HUES = [212, 24, 148, 286, 46, 320, 176, 264]
 
 export function lineColor(lineIndex: number): string {
-  return `hsl(${LINE_HUES[lineIndex % LINE_HUES.length]} 62% 52%)`
+  const slot = lineIndex % LINE_HUES.length
+  return `var(--ot-lane-${slot}, hsl(${LINE_HUES[slot]} 62% 52%))`
 }
 
 /** Map each line to a stable index: current line first, then by tip depth (new first), then name. */

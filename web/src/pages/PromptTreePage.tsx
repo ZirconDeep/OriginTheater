@@ -463,8 +463,8 @@ export function PromptTreePage() {
   }
 
   return (
-    <section className="prompt-tree-page">
-      <header className="prompt-tree-header">
+    <section className="prompt-tree-page" data-slot="prompt-tree-page">
+      <header className="prompt-tree-header page-header">
         <h1>提示词</h1>
         {payload && !payload.valid && payload.error ? (
           <p className="prompt-tree-error" role="alert">
@@ -846,7 +846,7 @@ export function PromptTreePage() {
             节点上限必须是正整数或留空（{invalidNodeBudgetNames.join('、')}）
           </span>
         ) : null}
-        <button type="button" onClick={save} disabled={!canSave}>
+        <button type="button" className="btn-primary" onClick={save} disabled={!canSave}>
           {saveMutation.isPending ? '保存中…' : '保存'}
         </button>
         <button

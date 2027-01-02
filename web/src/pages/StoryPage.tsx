@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 import { api, historyErrorMessage, queryKeys, refreshWorld, type Trigger } from '../api/client'
 import { DirectorPanel } from '../components/DirectorPanel'
 import { ErrorAlert } from '../components/ErrorAlert'
+import { CloseIcon, PanelRightIcon, SendIcon } from '../components/icons'
 import { StoryRound } from '../components/StoryRound'
 import { WorldHistoryView } from '../components/WorldHistoryView'
 import { WorldStateView } from '../components/WorldStateView'
@@ -19,10 +20,11 @@ import {
   playerActionDraftReady,
   storyTrigger,
 } from '../lib/storyAction'
+import { useTheme } from '../themes/useTheme'
 
-const MIN_SIDEBAR_WIDTH = 64
-const MIN_STORY_WIDTH = 96
-const DIVIDER_WIDTH = 24
+const MIN_SIDEBAR_WIDTH = 220
+const MIN_STORY_WIDTH = 280
+const DIVIDER_WIDTH = 20
 const SYNC_MARGIN = 16
 const SYNC_SUPPRESS_MS = 150
 
@@ -44,25 +46,64 @@ type Props = {
 
 export function StoryPage({ worldId, opened, openError, view }: Props) {
   const queryClient = useQueryClient()
+  const location = useLocation()
   const nextSignal = useUnmountAbortSignal()
+  const { activeTheme } = useTheme()
+  const storyLayout = activeTheme.layout.story
+  const isSplitHorizontal = storyLayout === 'split-right' || storyLayout === 'split-left'
+  const isDrawerLayout = storyLayout === 'drawer-right'
+
   const { prefs, update } = useDisplayPrefs(worldId)
-  // The local edit of the stored player-action draft. `null` means "show the
-  // server draft"; tagging the edit with its world makes a world switch fall
-  // back to the new world's draft without an effect.
   const [playerActionEdit, setPlayerActionEdit] = useState<{ worldId: string; text: string } | null>(null)
   const [actionSaveWorld, setActionSaveWorld] = useState<string | null>(null)
   const [dragRightWidth, setDragRightWidth] = useState<number | null>(null)
+  const withRail = view === 'story'
+  const drawerScope = withRail && isDrawerLayout ? `${location.key}:${worldId}:${storyLayout}` : null
+  const [drawerState, setDrawerState] = useState<{ open: boolean; scope: string | null }>({
+    open: false,
+    scope: drawerScope,
+  })
+  if (drawerState.scope !== drawerScope) {
+    setDrawerState({ open: false, scope: drawerScope })
+  }
+  const isDrawerOpen = drawerState.open && drawerState.scope === drawerScope
   const pageRef = useRef<HTMLElement>(null)
   const storyRoundsRef = useRef<HTMLDivElement>(null)
   const sidebarRef = useRef<HTMLElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
+  const drawerToggleRef = useRef<HTMLButtonElement>(null)
+  const drawerCloseRef = useRef<HTMLButtonElement>(null)
+  const wasDrawerOpen = useRef(false)
+  const disposeDragRef = useRef<(() => void) | null>(null)
   const suppressSyncUntil = useRef(0)
   const syncFrame = useRef<number | null>(null)
   const syncSource = useRef<'story' | 'thread' | null>(null)
 
-  // The director rail lives on the story view only; state and history are
-  // full-width, so they never mount it and never poll the thread.
-  const withRail = view === 'story'
+  useEffect(() => () => disposeDragRef.current?.(), [])
+
+  // Escape closes the drawer unless an inner form (edit/branch) handled Escape.
+  useEffect(() => {
+    if (!isDrawerOpen) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setDrawerState({ open: false, scope: drawerScope })
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isDrawerOpen, drawerScope])
+
+  // Manage keyboard focus when the drawer opens or closes.
+  useEffect(() => {
+    if (isDrawerOpen) {
+      drawerCloseRef.current?.focus()
+    } else if (wasDrawerOpen.current && withRail && isDrawerLayout) {
+      drawerToggleRef.current?.focus()
+    }
+    wasDrawerOpen.current = isDrawerOpen
+  }, [isDrawerOpen, withRail, isDrawerLayout])
 
   const storyQuery = useQuery({
     queryKey: queryKeys.story(worldId),
@@ -82,9 +123,6 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     enabled: opened && withRail,
   })
 
-  // The story textarea edits the round's player-action draft. In creative
-  // mode this is only ever loaded/saved here; in immersive mode the same
-  // draft seeds the input that auto-triggers the single director generation.
   const playerActionQuery = useQuery({
     queryKey: queryKeys.playerAction(worldId),
     queryFn: ({ signal }) => api.getPlayerAction(worldId, signal),
@@ -96,25 +134,22 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
       ? playerActionEdit.text
       : storedAction
   const actionDirty = playerAction !== storedAction
-  // Until the GET resolves with draft data the textarea must stay read-only:
-  // a failed load is not an empty draft, and saving/continuing from it would
-  // overwrite or silently ignore the hidden server text.
   const draftReady = playerActionDraftReady(playerActionQuery)
   const draftError = playerActionQuery.error ?? null
 
-  // An input edit resets the line before the new generation starts: every
-  // world query is stale at once.
   const onReplayStarted = () => refreshWorld(queryClient, worldId)
 
   const resizeSidebar = (event: ReactPointerEvent<HTMLDivElement>) => {
     const element = sidebarRef.current
-    if (!element || !window.matchMedia('(min-width: 64rem)').matches) {
+    if (!element || !isSplitHorizontal || !window.matchMedia('(min-width: 64rem)').matches) {
       return
     }
+    disposeDragRef.current?.()
     event.preventDefault()
     const startX = event.clientX
     const startWidth = element.getBoundingClientRect().width
     const pageWidth = pageRef.current?.getBoundingClientRect().width ?? startWidth
+    const direction = storyLayout === 'split-left' ? 1 : -1
     let moved = false
     let width = Math.round(startWidth)
 
@@ -124,18 +159,20 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
         return
       }
       moved = true
-      width = Math.round(clampSidebarWidth(startWidth - delta, pageWidth))
+      width = Math.round(clampSidebarWidth(startWidth + delta * direction, pageWidth))
       setDragRightWidth(width)
     }
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
+      disposeDragRef.current = null
       setDragRightWidth(null)
       if (moved) {
         update({ directorRailWidth: width })
       }
     }
+    disposeDragRef.current = onUp
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
@@ -143,7 +180,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
   const nudgeSidebar = (delta: number) => {
     const element = sidebarRef.current
-    if (!element || !window.matchMedia('(min-width: 64rem)').matches) {
+    if (!element || !isSplitHorizontal || !window.matchMedia('(min-width: 64rem)').matches) {
       return
     }
     const pageWidth = pageRef.current?.getBoundingClientRect().width ?? 0
@@ -154,10 +191,10 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   }
 
   const railVariables: Record<string, string> = {}
-  if (prefs.directorRailWidth !== null) {
+  if (isSplitHorizontal && prefs.directorRailWidth !== null) {
     railVariables['--rail-right'] = `${prefs.directorRailWidth}px`
   }
-  if (dragRightWidth !== null) {
+  if (isSplitHorizontal && dragRightWidth !== null) {
     railVariables['--rail-right'] = `${dragRightWidth}px`
   }
 
@@ -165,9 +202,6 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     mutationFn: (trigger: Trigger) => api.generate(worldId, trigger, nextSignal()),
     onSuccess: () => {
       setPlayerActionEdit((prev) => (prev?.worldId === worldId ? null : prev))
-      // A trigger may consume the draft or (continue) preserve it on the
-      // server. Keep the last known value while refetching; draftReady locks
-      // the controls until the authoritative server value arrives.
       queryClient.invalidateQueries({ queryKey: queryKeys.playerAction(worldId) })
       refreshWorld(queryClient, worldId)
     },
@@ -189,16 +223,17 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     onSuccess: historyChange,
   })
 
+  const hasStory = storyQuery.data !== undefined
   const hasThread = messagesQuery.data !== undefined
   const hasRun = runQuery.data !== undefined
 
   useEffect(() => {
-    if (!opened || !hasThread || !hasRun || view !== 'story') {
+    if (!opened || !hasStory || !hasThread || !hasRun || view !== 'story' || isDrawerLayout) {
       return
     }
     const storyPane = storyRoundsRef.current
     const thread = threadRef.current
-    if (!storyPane || !thread || !window.matchMedia('(min-width: 64rem)').matches) {
+    if (!storyPane || !thread) {
       return
     }
 
@@ -285,8 +320,10 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     const onStoryScroll = () => schedule('story')
     const onThreadScroll = () => schedule('thread')
 
-    suppressSyncUntil.current = performance.now() + SYNC_SUPPRESS_MS
-    syncFromStory()
+    if (window.matchMedia('(min-width: 64rem)').matches) {
+      suppressSyncUntil.current = performance.now() + SYNC_SUPPRESS_MS
+      syncFromStory()
+    }
 
     storyPane.addEventListener('scroll', onStoryScroll, { passive: true })
     thread.addEventListener('scroll', onThreadScroll, { passive: true })
@@ -299,7 +336,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
         syncSource.current = null
       }
     }
-  }, [opened, hasThread, hasRun, worldId, view])
+  }, [opened, hasStory, hasThread, hasRun, worldId, view, isDrawerLayout])
 
   if (!opened) {
     return openError ? (
@@ -319,6 +356,9 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   const pendingChangeSet = run?.pending_change_set ?? null
   const manualChangesCount = run?.manual_changes_count ?? 0
   const hasManualChanges = manualChangesCount > 0
+  const hasOpenInteraction = run?.interaction_id != null
+  const isInterrupted = hasOpenInteraction && !generating && pendingChangeSet === null
+  const directorAttention = pendingChangeSet !== null || generating || isInterrupted
   const generationBusy = generating || generateMutation.isPending
   const canAct =
     !generationBusy &&
@@ -345,8 +385,6 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
   let middle: ReactNode
   if (view === 'history') {
-    // The history view reads its own whole-library graph and must not wait on
-    // the story payload.
     middle = <WorldHistoryView worldId={worldId} />
   } else if (view === 'state') {
     middle = (
@@ -368,11 +406,35 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   } else {
     middle = (
       <>
-        <div className="card-header">
-          <h1>{story.world.name}</h1>
-          <span className="meta">
-            {mode === 'immersive' ? '沉浸模式' : '创作模式'} · {story.world.round_count} 轮
-          </span>
+        <div className="card-header" data-slot="story-header">
+          <div className="story-header-title">
+            <h1>{story.world.name}</h1>
+            <span className="badge">{mode === 'immersive' ? '沉浸' : '创作'}</span>
+            <span className="meta">{story.world.round_count} 轮</span>
+          </div>
+          {isDrawerLayout && (
+            <button
+              ref={drawerToggleRef}
+              type="button"
+              className={`director-drawer-toggle${directorAttention ? ' has-attention' : ''}`}
+              aria-expanded={isDrawerOpen}
+              aria-controls="director-sidebar"
+              onClick={() =>
+                setDrawerState((current) => ({
+                  open: !(current.open && current.scope === drawerScope),
+                  scope: drawerScope,
+                }))
+              }
+            >
+              <PanelRightIcon />
+              <span>导演</span>
+              {pendingChangeSet !== null && <span className="badge badge-warning">待批准</span>}
+              {pendingChangeSet === null && generating && (
+                <span className="badge badge-accent">生成中</span>
+              )}
+              {isInterrupted && <span className="badge badge-warning">待收尾</span>}
+            </button>
+          )}
         </div>
 
         <ErrorAlert error={storyQuery.error} prefix="无法刷新故事：" />
@@ -384,9 +446,11 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
           </p>
         )}
 
-        <div className="story-rounds" ref={storyRoundsRef}>
+        <div className="story-rounds" data-slot="story-feed" ref={storyRoundsRef}>
           {rounds.length === 0 ? (
-            <p className="meta">还没有剧情</p>
+            <div className="empty-state">
+              <p className="meta">还没有剧情</p>
+            </div>
           ) : (
             rounds.map((round) => {
               const narrativeId =
@@ -415,7 +479,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
           )}
         </div>
 
-        <div className="story-input">
+        <div className="story-input" data-slot="story-composer">
           <label className="visually-hidden" htmlFor="story-action">
             {creative ? '玩家行动草稿' : '你的行动'}
           </label>
@@ -467,7 +531,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
             {creative ? (
               <button
                 type="button"
-                className="story-save"
+                className="story-save btn-primary"
                 onClick={() => {
                   if (!draftReady) {
                     return
@@ -482,9 +546,9 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
             ) : (
               <button
                 type="button"
-                className="story-send"
-                aria-label={hasRound ? '推进（新的一轮）' : '开始剧情'}
-                title={hasRound ? '推进（新的一轮）' : '开始剧情'}
+                className="story-send btn-primary"
+                aria-label={hasRound ? '推进剧情' : '开始剧情'}
+                title={hasRound ? '推进剧情' : '开始剧情'}
                 onClick={() => {
                   if (!draftReady) {
                     return
@@ -493,7 +557,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
                 }}
                 disabled={!canAct || !draftReady || generateMutation.isPending}
               >
-                ↑
+                <SendIcon />
               </button>
             )}
           </div>
@@ -520,35 +584,73 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
   return (
     <section
       className={withRail ? 'story-page' : 'story-page story-page-solo'}
+      data-slot="story-workspace"
+      data-story-layout={withRail ? storyLayout : 'solo'}
+      data-mode={mode}
       style={railVariables as CSSProperties}
       ref={pageRef}
     >
-      <div className="story-main">{middle}</div>
+      <div className="story-main" data-slot="story-main" inert={isDrawerOpen || undefined}>
+        {middle}
+      </div>
 
       {withRail && (
         <>
-          <div
-            className="story-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="调整导演栏宽度"
-            tabIndex={0}
-            onPointerDown={resizeSidebar}
-            onKeyDown={(event) => {
-              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
-                return
-              }
-              event.preventDefault()
-              nudgeSidebar(event.key === 'ArrowLeft' ? 16 : -16)
-            }}
-          />
+          {isSplitHorizontal && (
+            <div
+              className="story-resizer"
+              data-slot="story-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="调整导演栏宽度"
+              tabIndex={0}
+              onPointerDown={resizeSidebar}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+                  return
+                }
+                event.preventDefault()
+                const sign = storyLayout === 'split-left' ? 1 : -1
+                nudgeSidebar((event.key === 'ArrowRight' ? 16 : -16) * sign)
+              }}
+            />
+          )}
+
+          {isDrawerOpen && (
+            <div
+              className="director-drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setDrawerState({ open: false, scope: drawerScope })}
+            />
+          )}
 
           <aside
             className={mode === 'immersive' ? 'story-sidebar immersive' : 'story-sidebar'}
+            data-slot="director-rail"
+            data-drawer={isDrawerLayout ? 'true' : undefined}
+            data-drawer-open={isDrawerLayout ? String(isDrawerOpen) : undefined}
+            role={isDrawerLayout && isDrawerOpen ? 'dialog' : undefined}
+            aria-modal={isDrawerLayout && isDrawerOpen ? true : undefined}
+            aria-hidden={isDrawerLayout && !isDrawerOpen ? true : undefined}
+            inert={isDrawerLayout && !isDrawerOpen ? true : undefined}
             id="director-sidebar"
             aria-label="导演界面"
             ref={sidebarRef}
           >
+            {isDrawerLayout && (
+              <div className="director-drawer-bar">
+                <span className="director-drawer-title">导演界面</span>
+                <button
+                  ref={drawerCloseRef}
+                  type="button"
+                  className="icon-button"
+                  aria-label="关闭导演抽屉"
+                  onClick={() => setDrawerState({ open: false, scope: drawerScope })}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
+            )}
             <DirectorPanel
               worldId={worldId}
               run={run}

@@ -1,7 +1,14 @@
-@import './styles/base.css';
-@import './styles/director.css';
-@import './styles/world-state.css';
-@import './styles/history.css';
-@import './styles/plugins.css';
-@import './styles/settings.css';
-@import './styles/prompts.css';
+/* Built-in stylesheets live in explicit cascade layers so unlayered external
+   themes (`data/themes/<id>/theme.css`) always win cleanly regardless of
+   selector specificity or stylesheet load order. */
+@layer tokens, base, builtin-themes;
+
+@import './styles/tokens.css' layer(tokens);
+@import './styles/base.css' layer(base);
+@import './styles/director.css' layer(base);
+@import './styles/world-state.css' layer(base);
+@import './styles/history.css' layer(base);
+@import './styles/plugins.css' layer(base);
+@import './styles/settings.css' layer(base);
+@import './styles/prompts.css' layer(base);
+@import './styles/appearance.css' layer(base);

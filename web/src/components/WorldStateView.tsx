@@ -6,6 +6,7 @@ import { api, queryKeys, refreshWorld, type TreeConcept } from '../api/client'
 import { useUnmountAbortSignal } from '../hooks/useUnmountAbortSignal'
 import { buildWorldStateIndex, type WorldStateTreeNode } from '../lib/worldStateIndex'
 import { ErrorAlert } from './ErrorAlert'
+import { BackIcon } from './icons'
 import { ManualChangesPanel } from './ManualChangesPanel'
 
 const INDEX_PATH = 'index.md'
@@ -385,7 +386,7 @@ export function WorldStateView({
   }
 
   return (
-    <div className="world-state-view">
+    <div className="world-state-view" data-slot="state-view">
       <div className="world-state-header card-header">
         <h1>世界状态</h1>
         <button
@@ -400,7 +401,10 @@ export function WorldStateView({
       <div className="world-state-body">
         <aside className="world-state-index" aria-label="世界状态索引">
           <div className="world-state-side-head">
-            <Link to={`/worlds/${worldId}`}>← 返回剧情</Link>
+            <Link className="world-state-back" to={`/worlds/${worldId}`}>
+              <BackIcon />
+              <span>返回剧情</span>
+            </Link>
             <span className="meta">
               {player ? `玩家角色：${player}` : '尚未指定玩家角色'}
             </span>

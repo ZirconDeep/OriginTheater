@@ -3,6 +3,7 @@ import { Link, Route, Routes, useMatch } from 'react-router-dom'
 import { AppNav } from './components/AppNav'
 import { useOpenWorld } from './hooks/useOpenWorld'
 import { useWorldPoll } from './hooks/useRun'
+import { AppearanceSettingsPage } from './pages/AppearanceSettingsPage'
 import { CreateWorldPage } from './pages/CreateWorldPage'
 import { ModelSettingsPage } from './pages/ModelSettingsPage'
 import { PluginsSettingsPage } from './pages/PluginsSettingsPage'
@@ -20,15 +21,16 @@ function App() {
   useWorldPoll(worldId, opened)
 
   return (
-    <div className="app">
+    <div className="app" data-slot="shell">
       <AppNav worldId={worldId} opened={opened} />
 
-      <main className="app-content">
+      <main className="app-content" data-slot="main">
         <Routes>
           <Route path="/" element={<WorldListPage />} />
           <Route path="/settings/models" element={<ModelSettingsPage />} />
           <Route path="/settings/prompts" element={<PromptTreePage />} />
           <Route path="/settings/plugins" element={<PluginsSettingsPage />} />
+          <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
           <Route path="/settings/updates" element={<UpdatesPage />} />
           <Route path="/worlds/new" element={<CreateWorldPage />} />
           <Route
@@ -76,9 +78,11 @@ function App() {
 
 function NotFoundPage() {
   return (
-    <section>
+    <section className="empty-state">
       <h1>页面不存在</h1>
-      <Link to="/">返回世界列表</Link>
+      <Link className="button" to="/">
+        返回世界列表
+      </Link>
     </section>
   )
 }

@@ -1,4 +1,6 @@
-/* --- World history: whole-library lane tree (M3) --- */
+/* ==========================================================================
+   World History Graph & Inline Actions
+   ========================================================================== */
 
 .history-view {
   display: flex;
@@ -10,19 +12,20 @@
 
 .history-toolbar {
   align-items: center;
-  border-bottom: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-bottom: 1px solid var(--ot-border-subtle);
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   justify-content: space-between;
-  min-height: 2rem;
+  min-height: 2.3rem;
+  padding-bottom: 0.55rem;
 }
 
 .history-title {
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0.5rem 0.9rem;
 }
 
 .history-title h1 {
@@ -34,24 +37,31 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.4rem;
   margin: 0;
 }
 
-.history-tree {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-/* --- Generation-tree canvas (M3, 2026-11-13 redesign) --- */
-
 .history-canvas {
+  background: var(--ot-bg-surface);
+  border: 1px solid var(--ot-border-subtle);
+  border-radius: var(--ot-radius-lg);
   cursor: grab;
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 24rem;
   overflow: hidden;
   position: relative;
   touch-action: none;
+}
+
+@media (min-width: 64rem) {
+  .history-toolbar {
+    padding-top: var(--ot-page-pad-y);
+  }
+
+  .history-canvas {
+    margin-bottom: var(--ot-page-pad-y);
+    min-height: 0;
+  }
 }
 
 .history-canvas:active {
@@ -75,40 +85,40 @@
   align-items: center;
   background: transparent;
   border: 0;
-  color: inherit;
+  color: var(--ot-text);
   cursor: pointer;
   display: flex;
   font: inherit;
-  /* the dot hangs half its width on the left edge; padding keeps it clickable */
   padding: 0.15rem 0.4rem 0.15rem 0.5rem;
   position: absolute;
   transform: translateY(-50%);
   white-space: nowrap;
 }
 
-/* The dot anchors exactly on the node coordinate — the SVG edges terminate
-   at that same point, so line and dot always form one chain. */
+.history-tree-node:hover {
+  background: transparent;
+}
+
 .history-tree-node .dot {
-  border: 2px solid Canvas;
+  border: 2px solid var(--ot-bg-surface);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent);
+  box-shadow: 0 0 0 1px var(--ot-border-strong);
   flex: none;
-  height: 0.75rem;
+  height: 0.8rem;
   left: 0;
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 0.75rem;
+  width: 0.8rem;
 }
 
 .history-tree-node .lbl {
-  /* clear the half-dot plus the former gap so the label never overlaps */
   display: inline-block;
-  margin-left: 0.8rem;
-  max-width: 6.25rem;
-  overflow: hidden;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
+  margin-left: 0.85rem;
+  max-width: 7rem;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -116,12 +126,13 @@
 .history-tree-node:hover .lbl,
 .history-tree-node:focus-visible .lbl,
 .history-tree-node.sel .lbl {
+  color: var(--ot-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .history-tree-node.cur .dot {
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 45%, transparent);
+  box-shadow: 0 0 0 3px var(--ot-accent-soft), 0 0 0 4.5px var(--ot-accent);
 }
 
 .history-tree-node.cur .lbl {
@@ -145,25 +156,26 @@
 }
 
 .history-zoom-level {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
   min-width: 2.6rem;
   text-align: center;
 }
 
 .history-popover {
-  background: Canvas;
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 0.65rem;
-  box-shadow: 0 0.6rem 1.8rem color-mix(in srgb, #000 30%, transparent);
-  color: CanvasText;
+  background: var(--ot-bg-elevated);
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-md);
+  box-shadow: var(--ot-shadow-lg);
+  color: var(--ot-text);
   display: flex;
   flex-direction: column;
   font-size: 0.85rem;
-  gap: 0.3rem;
-  max-width: 17.5rem;
-  padding: 0.7rem 0.85rem 0.8rem;
+  gap: 0.35rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.8rem 0.95rem;
   position: absolute;
-  width: 17.5rem;
+  width: 18.5rem;
   z-index: 5;
 }
 
@@ -171,7 +183,7 @@
   font-size: 0.95rem;
   margin: 0;
   overflow-wrap: anywhere;
-  padding-right: 1.4rem;
+  padding-right: 1.6rem;
 }
 
 .history-popover-close {
@@ -181,40 +193,36 @@
 }
 
 .history-popover .history-actions {
-  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-top: 1px solid var(--ot-border-subtle);
   margin-top: 0.35rem;
-  padding-top: 0.5rem;
+  opacity: 1;
+  padding-top: 0.55rem;
 }
 
 .history-line-chip {
   align-items: center;
-  background: transparent;
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 999px;
+  background: var(--ot-bg-surface);
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-pill);
   display: inline-flex;
-  font-size: 0.75rem;
-  padding: 0.05rem 0.5rem;
-}
-
-.history-line-chip:hover:not(:disabled),
-.history-line-chip:focus-visible {
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 0.76rem;
+  padding: 0.14rem 0.6rem;
 }
 
 .history-line-chip.active {
-  background: color-mix(in srgb, currentColor 16%, transparent);
+  background: var(--ot-accent-soft);
+  border-color: var(--ot-accent-border);
+  color: var(--ot-accent);
   font-weight: 700;
 }
-
-/* --- Inline history actions (图5) --- */
 
 .history-actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.35rem;
   opacity: 0.55;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--ot-transition);
 }
 
 .history-actions:hover,
@@ -224,16 +232,17 @@
 
 .history-action {
   font-size: 0.8rem;
-  padding: 0.15rem 0.6rem;
+  padding: 0.22rem 0.62rem;
 }
 
 .icon-button {
   align-items: center;
+  border-radius: var(--ot-radius-sm);
   display: inline-flex;
-  height: 1.6rem;
+  height: 1.85rem;
   justify-content: center;
   padding: 0;
-  width: 1.6rem;
+  width: 1.85rem;
 }
 
 .icon-button svg {
@@ -245,19 +254,19 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: 0.35rem;
 }
 
 .history-branch-form input {
-  font-size: 0.8rem;
-  padding: 0.15rem 0.45rem;
+  font-size: 0.82rem;
+  padding: 0.22rem 0.5rem;
   width: 10rem;
 }
 
 .round-flow-item {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .flow-actions {
@@ -271,28 +280,28 @@
 
 .cleanup-overlay {
   align-items: center;
-  background: color-mix(in srgb, #000 45%, transparent);
+  background: var(--ot-backdrop);
   display: flex;
   inset: 0;
   justify-content: center;
   padding: 1rem;
   position: fixed;
-  z-index: 20;
+  z-index: 40;
 }
 
 .cleanup-dialog {
-  background: Canvas;
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 0.75rem;
-  box-shadow: 0 1rem 3rem color-mix(in srgb, #000 35%, transparent);
-  color: CanvasText;
+  background: var(--ot-bg-elevated);
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-lg);
+  box-shadow: var(--ot-shadow-lg);
+  color: var(--ot-text);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.65rem;
   max-height: 90vh;
-  max-width: 32rem;
+  max-width: 34rem;
   overflow-y: auto;
-  padding: 1rem 1.25rem;
+  padding: 1.15rem 1.35rem;
   width: 100%;
 }
 
@@ -313,7 +322,7 @@
 .cleanup-commits {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -321,12 +330,12 @@
 
 .cleanup-commits li {
   align-items: center;
-  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-top: 1px solid var(--ot-border-subtle);
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem 0.6rem;
   justify-content: space-between;
-  padding-top: 0.3rem;
+  padding-top: 0.35rem;
 }
 
 .cleanup-commits li:first-child {

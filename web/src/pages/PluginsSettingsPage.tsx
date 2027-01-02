@@ -108,7 +108,7 @@ export function PluginsSettingsPage() {
   }
 
   return (
-    <section className="settings-page">
+    <section className="settings-page" data-slot="plugins-settings-page">
       <div className="page-header">
         <h1>插件</h1>
       </div>

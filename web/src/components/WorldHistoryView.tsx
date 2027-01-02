@@ -21,7 +21,7 @@ import { resetViewport, zoomViewport, type Viewport } from '../lib/historyViewpo
 import { formatTime } from '../lib/format'
 import { ErrorAlert } from './ErrorAlert'
 import { HistoryActions } from './HistoryActions'
-import { BackIcon, CloseIcon, TrashIcon } from './icons'
+import { BackIcon, CloseIcon, CrosshairIcon, MinusIcon, PlusIcon, TrashIcon } from './icons'
 import { CleanupDialog } from './HistoryCleanupDialog'
 
 
@@ -114,37 +114,55 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
     return () => observer.disconnect()
   }, [layout])
 
-  // On first layout, start centered on the current tip so the newest history
-  // is in view without any scrolling.
-  const centeredOn = useRef<string | null>(null)
+  // Keep centered on the current tip until the user manually pans or zooms,
+  // so theme/nav layout switches or window resizes re-center cleanly.
+  const userInteracted = useRef(false)
+  const lastWorldRef = useRef(worldId)
+
   useEffect(() => {
-    if (layout === null || viewportRef.current === null) {
+    if (lastWorldRef.current !== worldId) {
+      lastWorldRef.current = worldId
+      userInteracted.current = false
+      setSelected(null)
+      setCleanupOpen(false)
+    }
+  }, [worldId])
+
+  useEffect(() => {
+    if (layout === null || viewportRef.current === null || userInteracted.current) {
       return
     }
     const data = historyQuery.data
-    const tip = data?.lines.find((line) => line.current)?.tip ?? null
-    if (tip === null || centeredOn.current !== null) {
+    const tip =
+      (data?.lines.find((line) => line.current) ??
+        data?.lines.find((line) => line.name === data.current_line))?.tip ?? null
+    if (tip === null) {
       return
     }
     const item = layout.nodes.find((entry) => entry.node.sha === tip)
     const viewportEl = viewportRef.current
-    if (item === undefined || viewportEl === null) {
+    if (
+      item === undefined ||
+      viewportEl === null ||
+      viewportEl.clientWidth === 0 ||
+      viewportEl.clientHeight === 0
+    ) {
       return
     }
-    centeredOn.current = tip
     const next = resetViewport(
       { depth: item.depth, col: item.col },
       { width: viewportEl.clientWidth, height: viewportEl.clientHeight },
       { columnWidth: COLUMN, rowHeight: ROW, margin: MARGIN },
     )
     setViewport(next)
-  }, [layout, historyQuery.data])
+  }, [layout, historyQuery.data, viewportSize, worldId])
 
   const zoomBy = useCallback((factor: number) => {
     const element = viewportRef.current
     if (element === null) {
       return
     }
+    userInteracted.current = true
     const center = { x: element.clientWidth / 2, y: element.clientHeight / 2 }
     setViewport((current) => zoomViewport(current, factor, center, MIN_SCALE, MAX_SCALE))
   }, [])
@@ -168,17 +186,19 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
   const resetToCurrent = () => {
     const viewportEl = viewportRef.current
     const data = historyQuery.data
-    const tip = data?.lines.find((line) => line.current)?.tip ?? null
+    const tip =
+      (data?.lines.find((line) => line.current) ??
+        data?.lines.find((line) => line.name === data.current_line))?.tip ?? null
     const item = tip === null ? undefined : layout?.nodes.find((entry) => entry.node.sha === tip)
     if (viewportEl === null || item === undefined) {
       return
     }
+    userInteracted.current = false
     const next = resetViewport(
       { depth: item.depth, col: item.col },
       { width: viewportEl.clientWidth, height: viewportEl.clientHeight },
       { columnWidth: COLUMN, rowHeight: ROW, margin: MARGIN },
     )
-    centeredOn.current = tip
     setViewport(next)
   }
 
@@ -199,6 +219,7 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
       if (state === null) {
         return
       }
+      userInteracted.current = true
       setViewport((current) => ({
         ...current,
         pan: {
@@ -237,7 +258,10 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
   if (data === undefined) {
     return null
   }
-  const current = data.lines.find((line) => line.current) ?? null
+  const current =
+    data.lines.find((line) => line.current) ??
+    data.lines.find((line) => line.name === data.current_line) ??
+    null
   const currentName = current?.name ?? data.current_line
   const currentTip = current?.tip ?? null
   const switchBlocked = gate.blockedReason !== null
@@ -246,7 +270,7 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
   const height = MARGIN * 2 + layout!.maxDepth * ROW + ROW
 
   return (
-    <div className="history-view">
+    <div className="history-view" data-slot="history-view">
       <div className="history-toolbar">
         <div className="history-title">
           <h1>世界历史</h1>
@@ -286,7 +310,7 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
             disabled={scale <= MIN_SCALE}
             onClick={() => zoomBy(1 / SCALE_STEP)}
           >
-            −
+            <MinusIcon />
           </button>
           <span className="meta history-zoom-level">{Math.round(scale * 100)}%</span>
           <button
@@ -297,7 +321,7 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
             disabled={scale >= MAX_SCALE}
             onClick={() => zoomBy(SCALE_STEP)}
           >
-            ＋
+            <PlusIcon />
           </button>
           <button
             type="button"
@@ -306,7 +330,7 @@ export function WorldHistoryView({ worldId }: { worldId: string }) {
             title="重置缩放并回到当前节点"
             onClick={resetToCurrent}
           >
-            ⌖
+            <CrosshairIcon />
           </button>
           <button
             type="button"
@@ -487,7 +511,7 @@ function popoverStyle(
   const y = rowY(entry.depth) * view.scale + view.pan.y
   const vw = view.viewportWidth
   const vh = view.viewportHeight
-  const POPOVER_W = 280
+  const POPOVER_W = 296
   const POPOVER_H = 220
   let left = x + 18
   if (left + POPOVER_W > vw - 8) {

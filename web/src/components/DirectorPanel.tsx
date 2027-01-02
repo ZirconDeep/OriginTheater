@@ -10,6 +10,7 @@ import { interactionBlocks, interactionNo, toolCallKey, toolResults } from '../l
 import { type DisplayPrefs } from '../hooks/useDisplayPrefs'
 import { ErrorAlert } from './ErrorAlert'
 import { HistoryActions } from './HistoryActions'
+import { SendIcon } from './icons'
 import { InputEditor } from './InputEditor'
 import { ChangeSetCard } from './ChangeSetCard'
 import { changeSetLabel, opLabel } from './changeSetDisplay'
@@ -561,8 +562,8 @@ export function DirectorPanel({
             : '只读'
 
   return (
-    <section className="director-panel">
-      <div className="card-header">
+    <section className="director-panel" data-slot="director-panel">
+      <div className="card-header" data-slot="director-header">
         <span className="meta">{statusLabel}</span>
         <span className="meta">{headerLabel}</span>
         {(run.busy || pendingChangeSet !== null || hasOpenInteraction) && (
@@ -589,7 +590,7 @@ export function DirectorPanel({
         </p>
       )}
 
-      <div className="director-thread" ref={threadRef}>
+      <div className="director-thread" data-slot="director-thread" ref={threadRef}>
         <ErrorAlert error={messagesError} prefix="无法读取导演对话：" />
         {items.length === 0 && pendingChangeSet === null && (
           <p className="meta">暂无导演记录</p>
@@ -616,7 +617,7 @@ export function DirectorPanel({
         <LiveOverlay live={run.live} messages={items} />
       </div>
 
-      <div className="director-input">
+      <div className="director-input" data-slot="director-composer">
         <label className="visually-hidden" htmlFor="director-message">
           和导演说点什么
         </label>
@@ -647,7 +648,7 @@ export function DirectorPanel({
           />
           <button
             type="button"
-            className="director-send"
+            className="director-send btn-primary"
             aria-label="发送"
             title="发送"
             disabled={
@@ -655,7 +656,7 @@ export function DirectorPanel({
             }
             onClick={() => sendMutation.mutate(message.trim())}
           >
-            ↑
+            <SendIcon />
           </button>
         </div>
       </div>

@@ -119,6 +119,8 @@ export function InputEditor({
           }}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
               cancel()
             } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
               event.preventDefault()

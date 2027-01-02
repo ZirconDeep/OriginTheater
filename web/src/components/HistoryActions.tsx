@@ -109,6 +109,8 @@ export function HistoryActions({ worldId, nodeSha, reason = null, rollbackReason
               if (event.key === 'Enter') {
                 submitBranch()
               } else if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
                 setNaming(false)
                 setName('')
                 setNameError(null)

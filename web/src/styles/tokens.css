@@ -1,0 +1,169 @@
+/* ==========================================================================
+   OriginTheater Semantic Design Tokens
+   All base styles and external themes consume or override these `--ot-*`
+   custom properties.
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* Typography */
+  --ot-font-ui:
+    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ot-font-narrative: var(--ot-font-ui);
+  --ot-font-mono:
+    'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+
+  --ot-font-size-base: 0.9375rem;
+  --ot-font-size-narrative: 0.975rem;
+  --ot-line-height-ui: 1.55;
+  --ot-line-height-narrative: 1.78;
+
+  /* Surfaces (light default) */
+  --ot-bg: #f6f6f7;
+  --ot-bg-nav: #efeff1;
+  --ot-bg-surface: #ffffff;
+  --ot-bg-surface-alt: #f4f4f6;
+  --ot-bg-elevated: #ffffff;
+  --ot-bg-input: #ffffff;
+  --ot-bg-hover: rgba(17, 24, 39, 0.055);
+  --ot-backdrop: rgba(15, 18, 26, 0.48);
+
+  /* Ink */
+  --ot-text: #18181b;
+  --ot-text-secondary: #3f3f46;
+  --ot-text-muted: #5f5f68;
+  --ot-text-on-accent: #ffffff;
+  --ot-text-on-danger: #ffffff;
+
+  /* Borders */
+  --ot-border-subtle: rgba(24, 24, 27, 0.08);
+  --ot-border: rgba(24, 24, 27, 0.14);
+  --ot-border-strong: rgba(24, 24, 27, 0.24);
+
+  /* Accent */
+  --ot-accent: #3250c8;
+  --ot-accent-hover: #2842ad;
+  --ot-accent-soft: rgba(50, 80, 200, 0.11);
+  --ot-accent-border: rgba(50, 80, 200, 0.34);
+
+  /* Semantic Status */
+  --ot-success: #15803d;
+  --ot-success-soft: rgba(21, 128, 61, 0.1);
+  --ot-success-border: rgba(21, 128, 61, 0.34);
+
+  --ot-warning: #a14b09;
+  --ot-warning-soft: rgba(180, 83, 9, 0.11);
+  --ot-warning-border: rgba(180, 83, 9, 0.36);
+
+  --ot-danger: #b83227;
+  --ot-danger-soft: rgba(192, 57, 43, 0.1);
+  --ot-danger-border: rgba(192, 57, 43, 0.36);
+
+  /* Diff */
+  --ot-diff-add-bg: rgba(34, 197, 94, 0.16);
+  --ot-diff-del-bg: rgba(239, 68, 68, 0.16);
+  --ot-diff-hunk-bg: rgba(59, 130, 246, 0.13);
+
+  /* History graph branch palette */
+  --ot-lane-0: #3b82f6;
+  --ot-lane-1: #ea580c;
+  --ot-lane-2: #10b981;
+  --ot-lane-3: #a855f7;
+  --ot-lane-4: #eab308;
+  --ot-lane-5: #ec4899;
+  --ot-lane-6: #06b6d4;
+  --ot-lane-7: #6366f1;
+
+  /* Geometry & Elevation */
+  --ot-radius-sm: 6px;
+  --ot-radius-md: 10px;
+  --ot-radius-lg: 14px;
+  --ot-radius-pill: 999px;
+
+  --ot-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --ot-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --ot-shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+
+  /* Spacing & Reading measure */
+  --ot-page-pad-x: 1.5rem;
+  --ot-page-pad-y: 1.25rem;
+  --ot-card-pad: 1.15rem;
+  --ot-gap: 0.9rem;
+  --ot-reading-max-width: 52rem;
+  --ot-nav-default-width: 13.5rem;
+  --ot-nav-bar-height: 3.4rem;
+  --ot-transition: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-color-scheme='dark'] {
+  --ot-bg: #101217;
+  --ot-bg-nav: #151821;
+  --ot-bg-surface: #181c25;
+  --ot-bg-surface-alt: #1e2330;
+  --ot-bg-elevated: #212635;
+  --ot-bg-input: #131720;
+  --ot-bg-hover: rgba(255, 255, 255, 0.065);
+  --ot-backdrop: rgba(0, 0, 0, 0.62);
+
+  --ot-text: #eef0f5;
+  --ot-text-secondary: #cfd5e3;
+  --ot-text-muted: #8c95ab;
+  --ot-text-on-accent: #0d111a;
+  --ot-text-on-danger: #0d111a;
+
+  --ot-border-subtle: rgba(255, 255, 255, 0.075);
+  --ot-border: rgba(255, 255, 255, 0.13);
+  --ot-border-strong: rgba(255, 255, 255, 0.24);
+
+  --ot-accent: #7b96ff;
+  --ot-accent-hover: #97adff;
+  --ot-accent-soft: rgba(123, 150, 255, 0.16);
+  --ot-accent-border: rgba(123, 150, 255, 0.4);
+
+  --ot-success: #4ade80;
+  --ot-success-soft: rgba(74, 222, 128, 0.14);
+  --ot-success-border: rgba(74, 222, 128, 0.36);
+
+  --ot-warning: #f59e0b;
+  --ot-warning-soft: rgba(245, 158, 11, 0.15);
+  --ot-warning-border: rgba(245, 158, 11, 0.38);
+
+  --ot-danger: #f87171;
+  --ot-danger-soft: rgba(248, 113, 113, 0.14);
+  --ot-danger-border: rgba(248, 113, 113, 0.38);
+
+  --ot-diff-add-bg: rgba(34, 197, 94, 0.18);
+  --ot-diff-del-bg: rgba(239, 68, 68, 0.18);
+  --ot-diff-hunk-bg: rgba(96, 165, 250, 0.16);
+
+  --ot-lane-0: #60a5fa;
+  --ot-lane-1: #fb923c;
+  --ot-lane-2: #34d399;
+  --ot-lane-3: #c084fc;
+  --ot-lane-4: #facc15;
+  --ot-lane-5: #f472b6;
+  --ot-lane-6: #22d3ee;
+  --ot-lane-7: #818cf8;
+
+  --ot-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --ot-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.38), 0 1px 4px rgba(0, 0, 0, 0.24);
+  --ot-shadow-lg: 0 24px 54px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+/* Density presets */
+:root[data-density='compact'] {
+  --ot-page-pad-x: 1rem;
+  --ot-page-pad-y: 0.9rem;
+  --ot-card-pad: 0.85rem;
+  --ot-gap: 0.6rem;
+}
+
+:root[data-density='spacious'] {
+  --ot-page-pad-x: 2rem;
+  --ot-page-pad-y: 1.5rem;
+  --ot-card-pad: 1.4rem;
+  --ot-gap: 1.1rem;
+}

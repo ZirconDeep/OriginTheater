@@ -1,3 +1,7 @@
+/* ==========================================================================
+   World State View
+   ========================================================================== */
+
 .world-state-view,
 .world-state-body {
   flex: 1 1 auto;
@@ -10,36 +14,54 @@
   gap: 0.75rem;
 }
 
+.world-state-header {
+  margin-bottom: 0;
+}
+
 .world-state-header h1 {
   font-size: 1.25rem;
   margin: 0;
 }
 
+.world-state-back {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.35rem;
+  width: fit-content;
+}
+
+.world-state-back svg {
+  flex: none;
+  height: 0.95rem;
+  width: 0.95rem;
+}
+
 .world-state-content .card-header h2 {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   margin: 0;
 }
 
 .world-state-side-head {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.3rem;
 }
 
 .state-section {
-  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
-  margin-top: 0.4rem;
-  padding-top: 0.4rem;
+  border-top: 1px solid var(--ot-border-subtle);
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
 }
 
 .state-section > summary {
+  color: var(--ot-text-secondary);
   cursor: pointer;
   font-size: 0.85rem;
   font-weight: 600;
 }
 
 .state-section .state-tree {
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
 }
 
 .state-section-head {
@@ -47,6 +69,7 @@
   display: flex;
   gap: 0.4rem;
   justify-content: space-between;
+  margin-bottom: 0.3rem;
 }
 
 .state-section-head .meta {
@@ -56,20 +79,20 @@
 .world-file-editor {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
 .world-state-actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .world-file-textarea {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.88rem;
-  line-height: 1.5;
+  font-family: var(--ot-font-mono);
+  font-size: 0.86rem;
+  line-height: 1.55;
   resize: vertical;
   width: 100%;
 }
@@ -84,6 +107,7 @@
 .world-state-content {
   min-width: 0;
   overflow-y: auto;
+  padding-bottom: 1.25rem;
 }
 
 .state-tree {
@@ -96,30 +120,31 @@
 }
 
 .state-tree ul {
-  border-left: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-left: 1px solid var(--ot-border-subtle);
   list-style: none;
-  margin: 0.15rem 0 0.15rem 0.4rem;
+  margin: 0.15rem 0 0.15rem 0.45rem;
   padding-left: 0.6rem;
 }
 
 .state-tree summary {
   cursor: pointer;
   font-size: 0.85rem;
+  padding: 0.12rem 0;
 }
 
 .external-root-list {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
   list-style: none;
-  margin: 0.4rem 0 0;
+  margin: 0.45rem 0 0;
   padding: 0;
 }
 
 .external-root-item {
   align-items: center;
   display: flex;
-  gap: 0.4rem;
+  gap: 0.45rem;
   justify-content: space-between;
 }
 
@@ -130,7 +155,8 @@
 .external-root-form {
   display: flex;
   gap: 0.4rem;
-  margin-top: 0.4rem;
+  margin-top: 0.45rem;
+  max-width: none;
 }
 
 .external-root-form input {
@@ -141,13 +167,14 @@
 .state-file {
   align-items: center;
   background: transparent;
-  border: 0;
-  border-radius: 0.4rem;
-  color: inherit;
+  border: 1px solid transparent;
+  border-radius: var(--ot-radius-sm);
+  color: var(--ot-text-secondary);
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  padding: 0.15rem 0.35rem;
+  justify-content: flex-start;
+  padding: 0.25rem 0.45rem;
   text-align: left;
   width: 100%;
 }
@@ -157,24 +184,30 @@
 }
 
 .state-file code {
+  background: transparent;
+  padding: 0;
   word-break: break-all;
 }
 
-.state-file:hover code,
-.state-file:focus-visible code {
-  text-decoration: underline;
+.state-file:not(.active):hover:not(:disabled) {
+  background: var(--ot-bg-hover);
+  border-color: transparent;
+  color: var(--ot-text);
 }
 
-.state-file.active {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+.state-file.active,
+.state-file.active:hover:not(:disabled) {
+  background: var(--ot-accent-soft);
+  border-color: transparent;
+  color: var(--ot-accent);
 }
 
 .state-file.active code {
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .state-file-changes {
-  color: color-mix(in srgb, #d97706 90%, currentColor);
+  color: var(--ot-warning);
   font-weight: 600;
 }
 
@@ -183,13 +216,17 @@
 }
 
 @media (min-width: 64rem) {
+  .world-state-header {
+    padding-top: var(--ot-page-pad-y);
+  }
+
   .world-state-body {
-    grid-template-columns: clamp(12rem, 26%, 18rem) minmax(0, 1fr);
+    grid-template-columns: clamp(13rem, 26%, 19rem) minmax(0, 1fr);
   }
 
   .world-state-index {
-    border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-    padding-right: 0.75rem;
+    border-right: 1px solid var(--ot-border-subtle);
+    padding-right: 0.9rem;
   }
 
   .world-state-content {

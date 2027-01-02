@@ -155,10 +155,10 @@ export function ChangeSetCard({
       <ChangeSetFiles files={pending.files ?? []} prefs={prefs} />
 
       <div className="actions">
-        <button type="button" disabled={busy} onClick={onApprove}>
+        <button type="button" className="btn-primary" disabled={busy} onClick={onApprove}>
           批准并继续
         </button>
-        <button type="button" disabled={busy} onClick={onReject}>
+        <button type="button" className="btn-danger" disabled={busy} onClick={onReject}>
           拒绝
         </button>
       </div>

@@ -445,7 +445,7 @@ export function ModelSettingsPage() {
   const invalid = !data.valid
 
   return (
-    <section className="settings-page">
+    <section className="settings-page" data-slot="model-settings-page">
       <div className="page-header">
         <h1>模型设置</h1>
         <span className="meta">{headerStatus}</span>
@@ -762,7 +762,7 @@ export function ModelSettingsPage() {
             >
               {test.isPending ? '测试中…' : '测试连接'}
             </button>
-            <button type="submit" disabled={mutating || !canSave || baseUrlChangedWithKey}>
+            <button type="submit" className="btn-primary" disabled={mutating || !canSave || baseUrlChangedWithKey}>
               {save.isPending ? '保存中…' : '保存'}
             </button>
           </div>
