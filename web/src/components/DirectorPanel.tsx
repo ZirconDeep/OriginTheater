@@ -592,11 +592,7 @@ export function DirectorPanel({
       <div className="director-thread" ref={threadRef}>
         <ErrorAlert error={messagesError} prefix="无法读取导演对话：" />
         {items.length === 0 && pendingChangeSet === null && (
-          <p className="meta">
-            {creative
-              ? '还没有对话。可以问导演问题、讨论剧情，或明确要求推进下一轮。'
-              : '还没有导演交互记录。'}
-          </p>
+          <p className="meta">暂无导演记录</p>
         )}
         {groups.map((group) => (
           <RoundBlock
@@ -626,9 +622,8 @@ export function DirectorPanel({
         </label>
         {creative && hasManualChanges && (
           <p className="meta" role="status">
-            工作区有未提交的手动修改，请先
-            <Link to={`/worlds/${worldId}/state`}>前往「世界状态」提交或放弃</Link>
-            。
+            工作区有未提交修改，请先
+            <Link to={`/worlds/${worldId}/state`}>前往「世界状态」处理</Link>。
           </p>
         )}
         <div className="director-input-row">
@@ -640,14 +635,14 @@ export function DirectorPanel({
             disabled={busy || !creative || pendingChangeSet !== null || hasOpenInteraction || hasManualChanges}
             placeholder={
               !creative
-                ? '沉浸模式只读：推进请在剧情输入区进行，修改需先切换到创作模式'
+                ? '沉浸模式只读'
                 : pendingChangeSet !== null
-                  ? '先批准或拒绝当前变更集，再继续对话'
+                  ? '请先处理待批准变更集'
                   : isInterrupted
-                    ? '本次交互未完成收尾，请先点击上方「取消」关闭'
+                    ? '请先取消未结束交互'
                     : hasManualChanges
-                      ? '工作区有未提交的手动修改，请先前往「世界状态」提交或放弃'
-                      : '讨论剧情，或明确要求推进下一轮…'
+                      ? '请先处理未提交修改'
+                      : '向导演发送指令…'
             }
           />
           <button

@@ -64,11 +64,7 @@ function ReferencePicker({
     enabled: worldId !== null,
   })
   if (worldId === null) {
-    return (
-      <p className="prompt-node-empty">
-        在页面上方「预览世界」选择世界后，可在此浏览世界树并点选插入文件引用。
-      </p>
-    )
+    return null
   }
   if (treeQuery.isError) {
     return <p className="prompt-tree-error">{errorMessage(treeQuery.error)}</p>
@@ -321,6 +317,7 @@ export function NodeEditDialog({
                 <input
                   value={budgetText}
                   disabled={disabled || groupHasToolRules}
+                  title={groupHasToolRules ? '包含工具规则节点的分组不能设置上限' : undefined}
                   onChange={(event) => onBudgetChange(event.target.value)}
                 />
               </label>
@@ -343,9 +340,6 @@ export function NodeEditDialog({
 
         {toolRulesRow ? (
           <>
-            <p className="prompt-dialog-note">
-              工具规则由引擎提供：可在「系统提示」中拖动调整位置，但不能修改内容、禁用或删除；也不能放进带上限的分组。
-            </p>
             {toolRulesFallback ? (
               <p className="prompt-node-warning">
                 当前位于禁用分组内，运行时会回退追加到系统提示末尾。
@@ -358,13 +352,12 @@ export function NodeEditDialog({
           </>
         ) : groupRow ? (
           <p className="prompt-dialog-note">
-            分组本身不产生文本；它组织子节点并按上限约束其产出。子节点 {node.children.length} 个。
-            {groupHasToolRules ? ' 此分组包含工具规则节点，不能设置上限。' : ''}
+            子节点 {node.children.length} 个
           </p>
         ) : (
           <>
             <label className="prompt-dialog-text">
-              文本（支持 {'{{plot.recent:8}}'}、{'{{world.name}}'} 等变量与 {'{{path:相对路径}}'} 引用）
+              文本
               <textarea
                 rows={12}
                 value={node.text ?? ''}
@@ -586,10 +579,6 @@ export function HistoryEditDialog({
         {!budgetValid ? (
           <p className="prompt-tree-error prompt-dialog-note">历史上限必须是正整数或留空</p>
         ) : null}
-
-        <p className="prompt-dialog-note">
-          本轮历史由引擎填充同一剧情轮内已完成交互的原始消息，按紧凑 JSON 字符数上限移出最旧整条；没有可编辑正文或子节点，也不能拖动。关闭读取系统日志（默认）时，list/read（含子代理）会隐藏并拒绝 plot/round-XX/director.jsonl。
-        </p>
       </div>
     </div>
   )

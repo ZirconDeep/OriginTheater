@@ -466,12 +466,9 @@ export function PromptTreePage() {
     <section className="prompt-tree-page">
       <header className="prompt-tree-header">
         <h1>提示词</h1>
-        <p className="prompt-tree-subtitle">
-          全局预设，所有世界与模式共用；改动在下次生成时生效，不产生历史节点。
-        </p>
         {payload && !payload.valid && payload.error ? (
           <p className="prompt-tree-error" role="alert">
-            {payload.error}（下方显示内置默认内容，编辑后保存即可修复）
+            {payload.error}
           </p>
         ) : null}
       </header>
@@ -539,9 +536,6 @@ export function PromptTreePage() {
             <section key={section} className="prompt-tree-group">
               <header className="prompt-group-head">
                 <h2>{section === 'system' ? '系统提示' : '世界快照'}</h2>
-                <span className="prompt-group-hint">
-                  {section === 'system' ? '静态规则，默认不限' : '选配的概念/引用与最近正文'}
-                </span>
                 {section === 'context' ? (
                   <label className="prompt-context-budget">
                     上限
@@ -706,7 +700,6 @@ export function PromptTreePage() {
         <section className="prompt-tree-group prompt-history-group">
           <header className="prompt-group-head">
             <h2>本轮历史</h2>
-            <span className="prompt-group-hint">引擎节点，默认不限</span>
             {statsData ? (
               <span className="prompt-group-stat" title="紧凑 JSON 字符数（非 token）">
                 {statsData.history_available
@@ -809,12 +802,6 @@ export function PromptTreePage() {
           ) : null}
           {preview ? (
             <>
-              <p className="prompt-preview-note">
-                {previewTarget.kind === 'full'
-                  ? '完整请求预览（已保存的预设，未保存的改动不包含在内）：系统提示、世界快照、本轮历史与当前输入占位。'
-                  : '预览显示已保存的预设中当前所选节点或分组的展开结果（未保存的改动不包含在内）；完整请求与当前输入占位请使用「预览完整请求」。'}
-                {previewWorld ? '' : ' 未选择世界时，世界相关变量与本轮历史无法预览。'}
-              </p>
               <p className="prompt-preview-stats">
                 {previewStatsText(preview, previewTarget, systemTree, contextTree)}
               </p>
@@ -859,7 +846,6 @@ export function PromptTreePage() {
             节点上限必须是正整数或留空（{invalidNodeBudgetNames.join('、')}）
           </span>
         ) : null}
-        <span className="prompt-tree-subtitle">计数单位为字符（非 token）</span>
         <button type="button" onClick={save} disabled={!canSave}>
           {saveMutation.isPending ? '保存中…' : '保存'}
         </button>

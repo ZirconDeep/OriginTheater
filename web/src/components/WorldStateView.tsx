@@ -227,9 +227,8 @@ export function WorldStateView({
       <div className="world-file-editor">
         <div className="card-header">
           <h2>新建世界文件</h2>
-          <span className="meta">保存到工作区</span>
+          <span className="meta">工作区</span>
         </div>
-        <p className="meta">支持 .md / .yaml / .json / .txt 等文本文件；保存后需在左侧「未提交修改」中提交后才能继续导演交互。</p>
         <label htmlFor="new-world-file-path">相对路径</label>
         <input
           id="new-world-file-path"
@@ -277,9 +276,8 @@ export function WorldStateView({
       <div className="world-file-editor">
         <div className="card-header">
           <h2>编辑 {editing.path}</h2>
-          <span className="meta">保存到工作区</span>
+          <span className="meta">工作区</span>
         </div>
-        <p className="meta">保存会写入工作区，需在左侧「未提交修改」中提交后才能继续导演交互。</p>
         <textarea
           className="world-file-textarea"
           aria-label={`编辑 ${editing.path}`}
@@ -513,10 +511,6 @@ export function WorldStateView({
 
           <details className="state-section">
             <summary>外部只读目录（{roots.length}）</summary>
-            <p className="meta">
-              模型默认只能读世界内的文件。需要参考世界外的资料时，在这里授权一个绝对路径目录；
-              授权只读、只对当前世界生效，随时可以移除。
-            </p>
             <ul className="external-root-list">
               {roots.map((root) => (
                 <li key={root} className="external-root-item">

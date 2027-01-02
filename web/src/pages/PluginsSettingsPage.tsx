@@ -111,7 +111,6 @@ export function PluginsSettingsPage() {
     <section className="settings-page">
       <div className="page-header">
         <h1>插件</h1>
-        <span className="meta">开关在重启后生效；设置保存后立即生效</span>
       </div>
 
       <div className="settings-grid">
@@ -311,7 +310,6 @@ function SettingInput({ field, secret, value, disabled, hint, onChange }: InputP
       {field.label} <span className="settings-tech">{field.key}</span>
     </>
   )
-  const describedBy = field.description ? `${field.key}-description` : undefined
   if (field.type === 'switch') {
     return (
       <label className="plugin-switch" title={field.description || undefined}>
@@ -334,7 +332,6 @@ function SettingInput({ field, secret, value, disabled, hint, onChange }: InputP
         <select
           value={selected}
           disabled={disabled}
-          aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value)}
         >
           <option value="">（未选择）</option>
@@ -358,14 +355,8 @@ function SettingInput({ field, secret, value, disabled, hint, onChange }: InputP
         disabled={disabled}
         value={typeof value === 'string' || typeof value === 'number' ? value : ''}
         placeholder={secret ? (hint ? `已保存 …${hint}，留空保持不变` : '尚未设置') : undefined}
-        aria-describedby={describedBy}
         onChange={(event) => onChange(numberOrCleared(field.type, event.target.value))}
       />
-      {field.description && (
-        <span id={describedBy} className="meta">
-          {field.description}
-        </span>
-      )}
     </label>
   )
 }

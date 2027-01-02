@@ -550,7 +550,6 @@ export function ModelSettingsPage() {
             onChange={(event) => update({ name: event.target.value })}
             placeholder="例如：local"
           />
-          {isExistingProfile && <p className="meta">名称保存后不可修改；需要改名时新建配置，再删除旧配置。</p>}
           {nameTaken && <p className="error">已存在同名配置，请换一个名称。</p>}
           {!isExistingProfile && draft.name !== '' && !nameValid && (
             <p className="error">名称不能为空、不能有首尾空格，且不超过 64 个字符。</p>
@@ -673,12 +672,9 @@ export function ModelSettingsPage() {
           )}
           {modelEntry?.kind === 'error' && modelEntry.source === 'auto' && (
             <p className="settings-model-status" role="status">
-              保存成功，但未能自动获取模型列表；可手动填写，或点「获取模型列表」重试。
+              保存成功，但未能自动获取模型列表；可手动填写或重试。
             </p>
           )}
-          <p className="meta">
-            生成依赖模型的原生工具调用：端点拒绝工具请求时交互会失败并说明原因；端点若静默忽略工具，模型只能回复文字。
-          </p>
           <label htmlFor="settings-key">
             密钥 <span className="settings-tech">api_key</span>
           </label>
@@ -722,7 +718,6 @@ export function ModelSettingsPage() {
               )}
             </div>
           )}
-          <p className="meta">密钥只保存在本机的数据目录中，界面与日志只显示末四位提示。</p>
 
           <div className="settings-numbers">
             <div>
@@ -777,10 +772,6 @@ export function ModelSettingsPage() {
               修改端点地址后，请重新填写密钥或点「清除密钥」后再测试、获取模型列表或保存。
             </p>
           )}
-
-          <p className="meta">
-            测试连接与获取模型列表都只请求端点，不保存任何内容。保存后下一次生成立即使用新配置。
-          </p>
 
           {testedVersion === draftVersion && test.error && (
             <FieldsError error={test.error} prefix="测试失败：" />

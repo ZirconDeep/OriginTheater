@@ -126,7 +126,7 @@ export function StoryRound({
             <>
               {editing !== null ? (
                 <div className="world-file-editor">
-                  <p className="meta">正在编辑 <code>{narrativePath}</code>；保存后需前往「世界状态」提交修改。</p>
+                  <p className="meta"><code>{narrativePath}</code></p>
                   <textarea
                     className="world-file-textarea"
                     aria-label={`编辑第${round.number}轮正文`}

@@ -339,7 +339,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
     ? !playerSelectionBlocked && draftReady && !saveActionMutation.isPending
     : canAct && draftReady && !saveActionMutation.isPending
   const storyEditReason =
-    historyGate.blockedReason ?? (creative ? '创作模式下剧情输入已改为玩家行动草稿，不能编辑重发' : null)
+    historyGate.blockedReason ?? (creative ? '创作模式下剧情输入为玩家行动草稿' : null)
   const saveFeedbackMatchesWorld = actionSaveWorld === worldId
   const currentTip = story?.world.tip ?? null
 
@@ -386,11 +386,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
         <div className="story-rounds" ref={storyRoundsRef}>
           {rounds.length === 0 ? (
-            <p className="meta">
-              {creative
-                ? '还没有剧情。写下并保存玩家行动草稿，或在导演界面发起导演交互。'
-                : '还没有剧情。写下你的行动，或直接继续推进。'}
-            </p>
+            <p className="meta">还没有剧情</p>
           ) : (
             rounds.map((round) => {
               const narrativeId =
@@ -421,7 +417,7 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
 
         <div className="story-input">
           <label className="visually-hidden" htmlFor="story-action">
-            {creative ? '玩家行动（仅保存为草稿，不触发生成）' : '你的行动（留空则继续推进）'}
+            {creative ? '玩家行动草稿' : '你的行动'}
           </label>
           {draftError !== null ? (
             <div className="story-draft-status">
@@ -432,19 +428,18 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
                 onClick={() => void playerActionQuery.refetch()}
                 disabled={playerActionQuery.isFetching}
               >
-                {playerActionQuery.isFetching ? '重新加载中…' : '重新加载玩家行动草稿'}
+                {playerActionQuery.isFetching ? '重新加载中…' : '重试'}
               </button>
             </div>
           ) : playerActionQuery.isPending ? (
             <p className="meta story-draft-loading" role="status">
-              正在加载玩家行动草稿…
+              正在加载草稿…
             </p>
           ) : null}
           {!creative && hasManualChanges && (
             <p className="meta" role="status">
-              工作区有未提交的手动修改，请先
-              <Link to={`/worlds/${worldId}/state`}>前往「世界状态」提交或放弃</Link>
-              后再继续推进。
+              工作区有未提交修改，请先
+              <Link to={`/worlds/${worldId}/state`}>前往「世界状态」处理</Link>。
             </p>
           )}
           <div className="story-input-row">
@@ -453,12 +448,12 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
               rows={2}
               placeholder={
                 draftError !== null
-                  ? '玩家行动草稿加载失败，请重新加载后再编辑'
+                  ? '草稿加载失败'
                   : !draftReady
-                    ? '正在加载玩家行动草稿…'
+                    ? '加载中…'
                     : creative
-                      ? '写下本轮玩家行动，仅作为导演交互时的参考资料；保存不会推进剧情'
-                      : '你的行动（留空则继续推进）'
+                      ? '本轮玩家行动草稿…'
+                      : '你的行动（留空继续推进）…'
               }
               value={playerAction}
               onChange={(event) => {
@@ -480,9 +475,9 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
                   saveActionMutation.mutate(playerActionDraftForSave(playerAction))
                 }}
                 disabled={!storyInputEditable || !actionDirty}
-                title="保存本轮玩家行动草稿（不触发生成）"
+                title="保存本轮玩家行动草稿"
               >
-                {saveActionMutation.isPending ? '保存中…' : '保存玩家行动'}
+                {saveActionMutation.isPending ? '保存中…' : '保存行动'}
               </button>
             ) : (
               <button
@@ -510,12 +505,9 @@ export function StoryPage({ worldId, opened, openError, view }: Props) {
               />
               {saveFeedbackMatchesWorld && saveActionMutation.isSuccess && !actionDirty ? (
                 <p className="meta story-action-saved" role="status">
-                  已保存玩家行动草稿（未提交，不会触发生成）
+                  已保存
                 </p>
               ) : null}
-              <p className="meta">
-                玩家行动是未提交草稿，不显示为剧情交互；导演交互时随当前输入发送，随下一次正文提交。
-              </p>
             </>
           ) : (
             <ErrorAlert error={generateMutation.error} />

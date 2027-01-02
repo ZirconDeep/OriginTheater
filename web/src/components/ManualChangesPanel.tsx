@@ -88,8 +88,8 @@ export function ManualChangesPanel({ worldId, count }: Props) {
               ? '读取改动详情失败'
               : '正在读取改动详情…'
             : data.in_round
-              ? `提交后将作为第${data.round}轮历史进入上下文，不改变轮初前缀`
-              : '提交后将生成手动节点，提交或放弃后才能继续交互'}
+              ? `第${data.round}轮`
+              : ''}
         </span>
       </div>
 

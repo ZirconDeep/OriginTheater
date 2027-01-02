@@ -145,9 +145,6 @@ export function ChangeSetCard({
           ))}
         </select>
       </div>
-      {prefs.changeSetView !== 'diff' && prefs.changeSetView !== 'summary' && (
-        <p className="meta">展示选择只影响查看方式，审批对象始终是这组完整修改。</p>
-      )}
       {(pending.warnings ?? []).length > 0 && (
         <ul className="warnings">
           {(pending.warnings ?? []).map((warning) => (
@@ -165,7 +162,6 @@ export function ChangeSetCard({
           拒绝
         </button>
       </div>
-      <p className="meta">拒绝会结束这次交互；此前已批准的修改会保留。</p>
     </>
   )
 }

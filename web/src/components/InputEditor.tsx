@@ -147,7 +147,6 @@ export function InputEditor({
           <CloseIcon />
         </button>
       </div>
-      <span className="meta">先重置到这次输入之前，再重发编辑后的内容。</span>
       {error !== null && (
         <span className="error" role="alert">
           {error}
