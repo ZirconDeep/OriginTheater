@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "atelier",
+  "name": "剧场工坊",
+  "description": "精致的现代双栏工作台与阅读界面，深浅双色自适应",
+  "author": "OriginTheater",
+  "version": "1.0.0",
+  "color_scheme": "auto",
+  "layout": {
+    "nav": "left",
+    "story": "split-right",
+    "world_list": "cards",
+    "density": "comfortable"
+  },
+  "css": "theme.css"
+}

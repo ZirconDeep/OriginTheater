@@ -1,0 +1,95 @@
+/* ==========================================================================
+   Theme: Atelier (剧场工坊)
+   Refined modern studio workspace: calm warm-stone light and deep obsidian
+   slate dark, clear surface depth, crisp hairline borders, indigo accent.
+   ========================================================================== */
+
+:root[data-theme='atelier'] {
+  --ot-bg: #f4f3ef;
+  --ot-bg-nav: #eceae3;
+  --ot-bg-surface: #ffffff;
+  --ot-bg-surface-alt: #f7f6f2;
+  --ot-bg-elevated: #ffffff;
+  --ot-bg-input: #ffffff;
+  --ot-bg-hover: rgba(26, 28, 36, 0.055);
+
+  --ot-text: #181a20;
+  --ot-text-secondary: #373c4a;
+  --ot-text-muted: #5b6170;
+  --ot-text-on-accent: #ffffff;
+  --ot-text-on-danger: #ffffff;
+
+  --ot-border-subtle: rgba(24, 26, 32, 0.075);
+  --ot-border: rgba(24, 26, 32, 0.125);
+  --ot-border-strong: rgba(24, 26, 32, 0.22);
+
+  --ot-accent: #3250c8;
+  --ot-accent-hover: #2740ad;
+  --ot-accent-soft: rgba(50, 80, 200, 0.1);
+  --ot-accent-border: rgba(50, 80, 200, 0.3);
+
+  --ot-radius-sm: 7px;
+  --ot-radius-md: 11px;
+  --ot-radius-lg: 15px;
+
+  --ot-shadow-sm: 0 1px 2px rgba(20, 24, 38, 0.045), 0 1px 1px rgba(20, 24, 38, 0.03);
+  --ot-shadow-md: 0 8px 24px rgba(20, 24, 38, 0.08), 0 2px 6px rgba(20, 24, 38, 0.04);
+  --ot-shadow-lg: 0 20px 48px rgba(20, 24, 38, 0.16), 0 4px 12px rgba(20, 24, 38, 0.06);
+
+  --ot-reading-max-width: 54rem;
+}
+
+:root[data-theme='atelier'][data-color-scheme='dark'] {
+  --ot-bg: #0f1117;
+  --ot-bg-nav: #141721;
+  --ot-bg-surface: #181c27;
+  --ot-bg-surface-alt: #1e2332;
+  --ot-bg-elevated: #212737;
+  --ot-bg-input: #131620;
+  --ot-bg-hover: rgba(255, 255, 255, 0.06);
+
+  --ot-text: #eef0f6;
+  --ot-text-secondary: #cfd5e4;
+  --ot-text-muted: #8a93ab;
+  --ot-text-on-accent: #0d1220;
+  --ot-text-on-danger: #0d1220;
+
+  --ot-border-subtle: rgba(255, 255, 255, 0.07);
+  --ot-border: rgba(255, 255, 255, 0.12);
+  --ot-border-strong: rgba(255, 255, 255, 0.22);
+
+  --ot-accent: #7c9aff;
+  --ot-accent-hover: #97b0ff;
+  --ot-accent-soft: rgba(124, 154, 255, 0.15);
+  --ot-accent-border: rgba(124, 154, 255, 0.36);
+
+  --ot-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --ot-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --ot-shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.58);
+}
+
+:root[data-theme='atelier'] .app-nav-item.active {
+  box-shadow: inset 3px 0 0 var(--ot-accent);
+}
+
+:root[data-theme='atelier'] .round {
+  transition: border-color var(--ot-transition), box-shadow var(--ot-transition);
+}
+
+:root[data-theme='atelier'] .round:hover {
+  border-color: var(--ot-border-strong);
+}
+
+:root[data-theme='atelier'] .story-input-row textarea,
+:root[data-theme='atelier'] .director-input-row textarea {
+  border-radius: var(--ot-radius-md);
+  box-shadow: var(--ot-shadow-sm);
+}
+
+:root[data-theme='atelier'] .world-list[data-world-list-layout='cards'] .world-item.is-current {
+  background: linear-gradient(
+    180deg,
+    var(--ot-accent-soft) 0%,
+    var(--ot-bg-surface) 45%
+  );
+}

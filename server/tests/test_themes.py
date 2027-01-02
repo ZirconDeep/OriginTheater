@@ -70,7 +70,7 @@ def test_builtin_theme_ids_match_frontend_theme_directories():
 def test_default_appearance_and_empty_external_list(client: TestClient, layout: DataLayout):
     appearance = client.get("/api/appearance")
     assert appearance.status_code == 200
-    assert appearance.json() == {"theme_id": "minimal", "color_mode": "system"}
+    assert appearance.json() == {"theme_id": "atelier", "color_mode": "system"}
 
     response = client.get("/api/appearance/themes")
     assert response.status_code == 200
@@ -231,7 +231,7 @@ def test_switch_appearance_persists_builtin_and_external_and_handles_deletion(
 
     res_recover = client.put(
         "/api/appearance",
-        json={"theme_id": "minimal", "color_mode": "system"},
+        json={"theme_id": "atelier", "color_mode": "system"},
         headers=ORIGIN,
     )
     assert res_recover.status_code == 200
@@ -242,7 +242,7 @@ def test_switch_appearance_rejects_missing_or_invalid_theme(
 ):
     _write_theme(layout, "broken", "{bad")
 
-    for bad_id in ("does-not-exist", "broken", "minimal\n"):
+    for bad_id in ("does-not-exist", "broken", "atelier\n"):
         res = client.put(
             "/api/appearance",
             json={"theme_id": bad_id, "color_mode": "system"},
@@ -265,10 +265,10 @@ def test_switch_appearance_rejects_missing_or_invalid_theme(
     "raw_content",
     [
         "{corrupt",
-        json.dumps({"schema_version": 99, "theme_id": "minimal", "color_mode": "dark"}),
+        json.dumps({"schema_version": 99, "theme_id": "atelier", "color_mode": "dark"}),
         json.dumps({"schema_version": 1, "theme_id": "", "color_mode": "dark"}),
         json.dumps({"schema_version": 1, "theme_id": "../evil", "color_mode": "dark"}),
-        json.dumps({"schema_version": 1, "theme_id": "minimal\n", "color_mode": "dark"}),
+        json.dumps({"schema_version": 1, "theme_id": "atelier\n", "color_mode": "dark"}),
     ],
 )
 def test_corrupt_appearance_file_reads_default_and_refuses_overwrite(
@@ -278,7 +278,7 @@ def test_corrupt_appearance_file_reads_default_and_refuses_overwrite(
 
     current = client.get("/api/appearance")
     assert current.status_code == 200
-    assert current.json() == {"theme_id": "minimal", "color_mode": "system"}
+    assert current.json() == {"theme_id": "atelier", "color_mode": "system"}
 
     saved = client.put(
         "/api/appearance",
@@ -309,7 +309,7 @@ def test_serves_whitelisted_theme_assets_and_blocks_unsafe_paths_and_types(
 
     # Broken/colliding theme directories must never serve assets.
     _write_theme(layout, "broken-assets", None, css="body { color: red; }")
-    _write_theme(layout, "minimal", {"schema_version": 1, "name": "Spoof"}, css="body{}")
+    _write_theme(layout, "atelier", {"schema_version": 1, "name": "Spoof"}, css="body{}")
 
     css_res = client.get("/api/appearance/themes/paper/assets/theme.css")
     assert css_res.status_code == 200
@@ -339,7 +339,7 @@ def test_serves_whitelisted_theme_assets_and_blocks_unsafe_paths_and_types(
     assert themes.resolve_asset(layout, "paper", "../outside.css") is None
     assert themes.resolve_asset(layout, "paper", "/outside.css") is None
     assert client.get("/api/appearance/themes/broken-assets/assets/theme.css").status_code == 404
-    assert client.get("/api/appearance/themes/minimal/assets/theme.css").status_code == 404
+    assert client.get("/api/appearance/themes/atelier/assets/theme.css").status_code == 404
 
 
 def test_theme_routes_enforce_local_guard(client: TestClient, layout: DataLayout):

@@ -16,12 +16,12 @@ import {
 test('built-in themes load directly from theme.json manifests', () => {
   assert.deepEqual(
     BUILTIN_THEMES.map((item) => item.id),
-    ['minimal'],
+    ['atelier', 'minimal'],
   )
-  assert.equal(BUILTIN_THEMES[0].layout.world_list, 'list')
+  assert.equal(BUILTIN_THEMES[1].layout.world_list, 'list')
 })
 
-test('resolves requested valid external theme and falls back to minimal when missing or broken', () => {
+test('resolves requested valid external theme and falls back to atelier when missing or broken', () => {
   const external: ExternalTheme[] = [
     {
       id: 'velvet',
@@ -52,8 +52,9 @@ test('resolves requested valid external theme and falls back to minimal when mis
   ]
   const all = mergeThemes(external)
   assert.equal(resolveActiveTheme(all, 'velvet').id, 'velvet')
-  assert.equal(resolveActiveTheme(all, 'broken').id, 'minimal')
-  assert.equal(resolveActiveTheme(all, 'removed-theme').id, 'minimal')
+  assert.equal(resolveActiveTheme(all, 'minimal').id, 'minimal')
+  assert.equal(resolveActiveTheme(all, 'broken').id, 'atelier')
+  assert.equal(resolveActiveTheme(all, 'removed-theme').id, 'atelier')
 })
 
 test('effective color scheme respects single-scheme themes and system preference', () => {

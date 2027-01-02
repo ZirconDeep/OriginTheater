@@ -1,4 +1,5 @@
 import type { Appearance, ExternalTheme, ThemeLayout } from '../api/client'
+import atelierManifest from './atelier/theme.json' with { type: 'json' }
 import minimalManifest from './minimal/theme.json' with { type: 'json' }
 
 export type ColorMode = Appearance['color_mode']
@@ -49,7 +50,7 @@ type BuiltinManifestJson = {
 }
 
 export const APPEARANCE_STORAGE_KEY = 'origintheater:appearance'
-export const DEFAULT_THEME_ID = 'minimal'
+export const DEFAULT_THEME_ID = 'atelier'
 export const DEFAULT_COLOR_MODE: ColorMode = 'system'
 
 export const DEFAULT_LAYOUT: ResolvedThemeLayout = {
@@ -89,6 +90,10 @@ function fromBuiltinManifest(
 }
 
 export const BUILTIN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  fromBuiltinManifest(atelierManifest as BuiltinManifestJson, {
+    light: ['#f4f3ef', '#ffffff', '#3250c8'],
+    dark: ['#0f1117', '#181c27', '#7c9aff'],
+  }),
   fromBuiltinManifest(minimalManifest as BuiltinManifestJson, {
     light: ['#ffffff', '#f5f5f5', '#18181b'],
     dark: ['#121212', '#171717', '#e4e4e7'],
