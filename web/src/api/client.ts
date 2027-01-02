@@ -83,6 +83,12 @@ export type UpdateProgress = components['schemas']['UpdateProgress']
 export type UpdateResult = components['schemas']['UpdateResultInfo']
 export type UpdateApplyResult = components['schemas']['UpdateApplyResponse']
 
+export type ThemeLayout = components['schemas']['ThemeLayoutPayload']
+export type ExternalTheme = components['schemas']['ExternalThemePayload']
+export type Appearance = components['schemas']['AppearancePayload']
+export type AppearanceUpdate = components['schemas']['AppearanceUpdateRequest']
+export type ThemesResponse = components['schemas']['ThemesResponse']
+
 export type ValidationField = { field: string; message: string }
 
 const FALLBACK_MESSAGES: Record<number, string> = {
@@ -237,6 +243,8 @@ export const queryKeys = {
   credentials: ['credentials'] as const,
   plugins: ['plugins'] as const,
   prompts: ['prompts'] as const,
+  appearance: ['appearance'] as const,
+  themes: ['appearance', 'themes'] as const,
   updates: ['updates'] as const,
   promptPreview: (worldId: string | null, focus: string) =>
     ['prompt-preview', worldId ?? 'none', focus] as const,
@@ -457,6 +465,14 @@ export const api = {
       { method: 'POST', body: JSON.stringify(body), signal },
     ),
   prompts: (signal?: AbortSignal) => request<PromptPresetPayload>('/api/prompts', { signal }),
+  appearance: (signal?: AbortSignal) => request<Appearance>('/api/appearance', { signal }),
+  saveAppearance: (payload: AppearanceUpdate, signal?: AbortSignal) =>
+    request<Appearance>('/api/appearance', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+      signal,
+    }),
+  themes: (signal?: AbortSignal) => request<ThemesResponse>('/api/appearance/themes', { signal }),
   savePrompts: (payload: PromptPresetUpdate, signal?: AbortSignal) =>
     request<PromptPresetPayload>('/api/prompts', {
       method: 'PUT',

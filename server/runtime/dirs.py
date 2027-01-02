@@ -53,6 +53,11 @@ class DataLayout:
         return self.root / "media"
 
     @property
+    def themes(self) -> Path:
+        """User-installed external UI themes; survives in-app updates."""
+        return self.root / "themes"
+
+    @property
     def logs_dir(self) -> Path:
         return self.root / "logs"
 
@@ -77,6 +82,10 @@ class DataLayout:
         return self.state / "plugins.json"
 
     @property
+    def appearance_state_file(self) -> Path:
+        return self.state / "appearance.json"
+
+    @property
     def credentials_file(self) -> Path:
         return self.root / "credentials.json"
 
@@ -89,7 +98,7 @@ class DataLayout:
         return self.prompts_dir / "preset.json"
 
     def ensure(self) -> None:
-        for path in (self.root, self.worlds, self.state, self.tmp, self.logs_dir):
+        for path in (self.root, self.worlds, self.state, self.tmp, self.themes, self.logs_dir):
             path.mkdir(parents=True, exist_ok=True)
 
     def clear_tmp(self) -> list[Path]:

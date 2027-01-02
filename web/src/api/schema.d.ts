@@ -542,6 +542,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Appearance */
+        get: operations["get_appearance_api_appearance_get"];
+        /** Update Appearance */
+        put: operations["update_appearance_api_appearance_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appearance/themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Themes */
+        get: operations["list_themes_api_appearance_themes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appearance/themes/{theme_id}/assets/{asset_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Theme Asset */
+        get: operations["read_theme_asset_api_appearance_themes__theme_id__assets__asset_path__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/updates": {
         parameters: {
             query?: never;
@@ -777,6 +829,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AppearancePayload */
+        AppearancePayload: {
+            /** Theme Id */
+            theme_id: string;
+            /**
+             * Color Mode
+             * @enum {string}
+             */
+            color_mode: "system" | "light" | "dark";
+        };
+        /** AppearanceUpdateRequest */
+        AppearanceUpdateRequest: {
+            /** Theme Id */
+            theme_id: string;
+            /**
+             * Color Mode
+             * @enum {string}
+             */
+            color_mode: "system" | "light" | "dark";
+        };
         /** ApproveResponse */
         ApproveResponse: {
             /** Change Set Id */
@@ -1146,6 +1218,43 @@ export interface components {
         ExternalRootsResponse: {
             /** Roots */
             roots: string[];
+        };
+        /** ExternalThemePayload */
+        ExternalThemePayload: {
+            /** Id */
+            id: string;
+            /** Dir Name */
+            dir_name: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Author
+             * @default
+             */
+            author: string;
+            /**
+             * Version
+             * @default
+             */
+            version: string;
+            /**
+             * Color Scheme
+             * @default auto
+             * @enum {string}
+             */
+            color_scheme: "auto" | "light" | "dark";
+            layout: components["schemas"]["ThemeLayoutPayload"];
+            /** Css Url */
+            css_url?: string | null;
+            /** Valid */
+            valid: boolean;
+            /** Error */
+            error?: string | null;
         };
         /** FailurePayload */
         FailurePayload: {
@@ -1940,6 +2049,40 @@ export interface components {
         SwitchRequest: {
             /** Line */
             line: string;
+        };
+        /** ThemeLayoutPayload */
+        ThemeLayoutPayload: {
+            /**
+             * Nav
+             * @default left
+             * @enum {string}
+             */
+            nav: "left" | "top" | "bottom";
+            /**
+             * Story
+             * @default split-right
+             * @enum {string}
+             */
+            story: "split-right" | "split-left" | "drawer-right" | "stacked";
+            /**
+             * World List
+             * @default cards
+             * @enum {string}
+             */
+            world_list: "list" | "cards";
+            /**
+             * Density
+             * @default comfortable
+             * @enum {string}
+             */
+            density: "compact" | "comfortable" | "spacious";
+        };
+        /** ThemesResponse */
+        ThemesResponse: {
+            /** Themes */
+            themes: components["schemas"]["ExternalThemePayload"][];
+            /** Themes Dir */
+            themes_dir: string;
         };
         /** ToolPayload */
         ToolPayload: {
@@ -3995,6 +4138,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CredentialsModelsResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_appearance_api_appearance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearancePayload"];
+                };
+            };
+        };
+    };
+    update_appearance_api_appearance_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearancePayload"];
+                };
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict with the current world state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_themes_api_appearance_themes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemesResponse"];
+                };
+            };
+        };
+    };
+    read_theme_asset_api_appearance_themes__theme_id__assets__asset_path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                theme_id: string;
+                asset_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description World, change set or history node not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Request validation failed */

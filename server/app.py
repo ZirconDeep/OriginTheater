@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from server.api.appearance import router as appearance_router
 from server.api.director import router as director_router
 from server.api.grants import router as grants_router
 from server.api.guard import SAFE_METHODS, LocalGuardMiddleware
@@ -107,8 +108,12 @@ _QUIET_ACCESS_PREFIXES = ("/api/media/",)
 
 
 def access_log_level(path: str) -> int:
-    """Status polling and media reads log at DEBUG so they do not flood the access log."""
-    if path.endswith(_QUIET_ACCESS_PATHS) or path.startswith(_QUIET_ACCESS_PREFIXES):
+    """Status polling, media reads, and theme asset reads log at DEBUG."""
+    if (
+        path.endswith(_QUIET_ACCESS_PATHS)
+        or path.startswith(_QUIET_ACCESS_PREFIXES)
+        or (path.startswith("/api/appearance/themes/") and "/assets/" in path)
+    ):
         return logging.DEBUG
     return logging.INFO
 
@@ -272,6 +277,7 @@ def create_app(
     api.include_router(grants_router)
     api.include_router(history_router)
     api.include_router(settings_router)
+    api.include_router(appearance_router)
     api.include_router(updates_router)
     api.include_router(prompts_router)
     api.include_router(plugins_router)

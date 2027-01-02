@@ -283,6 +283,9 @@ def test_openapi_declares_the_error_contract(layout: DataLayout, tmp_path: Path)
 
 def test_media_reads_stay_out_of_the_access_log():
     assert access_log_level("/api/media/" + "a" * 32 + "/b" * 32 + "/image-1.png") == logging.DEBUG
+    assert access_log_level("/api/appearance/themes/velvet/assets/theme.css") == logging.DEBUG
+    assert access_log_level("/api/appearance") == logging.INFO
+    assert access_log_level("/api/appearance/themes") == logging.INFO
     assert access_log_level("/api/plugins") == logging.INFO
     assert access_log_level("/api/worlds/w/run") == logging.DEBUG
 

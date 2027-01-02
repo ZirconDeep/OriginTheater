@@ -738,6 +738,44 @@ class UpdateApplyResponse(BaseModel):
     tag: str
 
 
+class ThemeLayoutPayload(BaseModel):
+    nav: Literal["left", "top", "bottom"] = "left"
+    story: Literal["split-right", "split-left", "drawer-right", "stacked"] = "split-right"
+    world_list: Literal["list", "cards"] = "cards"
+    density: Literal["compact", "comfortable", "spacious"] = "comfortable"
+
+
+class ExternalThemePayload(BaseModel):
+    id: str
+    dir_name: str
+    name: str
+    description: str = ""
+    author: str = ""
+    version: str = ""
+    color_scheme: Literal["auto", "light", "dark"] = "auto"
+    layout: ThemeLayoutPayload
+    css_url: str | None = None
+    valid: bool
+    error: str | None = None
+
+
+class AppearancePayload(BaseModel):
+    theme_id: str
+    color_mode: Literal["system", "light", "dark"]
+
+
+class AppearanceUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    theme_id: str = Field(min_length=1, max_length=64)
+    color_mode: Literal["system", "light", "dark"]
+
+
+class ThemesResponse(BaseModel):
+    themes: list[ExternalThemePayload]
+    themes_dir: str
+
+
 _ERROR_DESCRIPTIONS = {
     404: "World, change set or history node not found",
     409: "Conflict with the current world state",
